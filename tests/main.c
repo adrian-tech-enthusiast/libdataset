@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "arithmetic_operations.h"
+#include "dataset_unit_tests.h"
 
 /**
  * Main function to control the flow of the program.
@@ -15,6 +16,11 @@
  *   Returns 0 on successful execution, or a non-zero value if an error occurs.
  */
 int main(int argc, char const *argv[]) {
+  // Run the unit tests first, so a failed test shows before the demo's output.
+  if (run_dataset_unit_tests() == EXIT_FAILURE) {
+    // Unit tests failed.
+    return EXIT_FAILURE;
+  }
   // Generate a dataset with random additions.
   int count = 10;
   int min = 10;
