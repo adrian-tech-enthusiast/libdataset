@@ -1471,12 +1471,8 @@ static int run_dataset_print_unit_tests() {
   } else {
     // The text the two-row dataset must print, in the documented format.
     char expected_text[256];
-    snprintf(expected_text, sizeof(expected_text),
-        "%s\nDataset: # rows 2.\n"
-        "Row #1: Input [1, 2] - Output [3]\n"
-        "Row #2: Input [4, 5] - Output [9]\n"
-        "%s\n",
-        PRINT_SEPARATOR, PRINT_SEPARATOR);
+    snprintf(expected_text, sizeof(expected_text), "%s\nDataset: # rows 2.\nRow #1: Input [1, 2] - Output [3]\n"
+        "Row #2: Input [4, 5] - Output [9]\n%s\n", PRINT_SEPARATOR, PRINT_SEPARATOR);
     if (check_printed_text("dataset_print()", printed_text, expected_text) == EXIT_FAILURE) {
       exit_status = EXIT_FAILURE;
     }
