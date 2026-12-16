@@ -19,7 +19,7 @@ install_dependencies_from_remote() {
    install_library_from_remote "adrian-tech-enthusiast" "libmatrixmath" "v1.1.6" "libmatrixmath.so" "matrixmath.h";
 
    # Install 'libstr' library dependency locally from remote(Github repo).
-   install_library_from_remote "adrian-tech-enthusiast" "libstr" "v1.1.0" "libstr.so" "strutils.h";
+   install_library_from_remote "adrian-tech-enthusiast" "libstr" "v2.0.0" "libstr.so" "strutils.h";
 }
 
 # Call the function.
