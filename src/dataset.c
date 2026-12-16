@@ -239,6 +239,9 @@ struct dataset *dataset_create() {
   object->size = 0;
   // Initialize the iterator to NULL.
   object->iterator = NULL;
+  // Initialize the last row pointer to NULL: dataset_append_row() looks for
+  // it to attach the first row of the dataset.
+  object->last = NULL;
   // Return the newly created dataset structure.
   return object;
 }
