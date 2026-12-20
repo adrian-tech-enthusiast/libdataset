@@ -394,33 +394,6 @@ static struct dataset *create_test_string_dataset(const char *const *input_value
 }
 
 /**
- * Destroy the vectors held by a collection's entries.
- *
- * The one-hot tests use this helper: a data entry frees its value with free(),
- * which does not free a vector's items, so the tests destroy each vector with
- * its own destroy function and clear the entry's pointer. dataset_destroy()
- * then finds nothing to free, and the test itself leaks nothing.
- *
- * @param struct data_entries *entries
- *   The collection whose entries may hold vectors; NULL is allowed.
- */
-static void destroy_test_vectors(struct data_entries *entries) {
-  if (entries == NULL) {
-    return;
-  }
-  for (int i = 0; i < entries->size; i++) {
-    struct data_entry *entry = entries->entries[i];
-    if (entry == NULL || entry->data == NULL) {
-      continue;
-    }
-    // The entry holds a vector: destroy it, then clear the pointer.
-    struct vector *vector_value = (struct vector *)entry->data;
-    vector_destroy(vector_value);
-    entry->data = NULL;
-  }
-}
-
-/**
  * Encode an integer data entry into a copy with one added to its value.
  *
  * The dataset_encode() test uses this encoder: it stands for any caller's
@@ -1784,12 +1757,52 @@ static int run_dataset_string_encode_unit_tests() {
 }
 
 /**
+ * Check that a one-hot dataset destroys with no manual cleanup.
+ *
+ * The one-hot encoder stores a vector in each entry, and a vector owns the
+ * items array vector_create() allocated inside it. Destroying the dataset
+ * must free every vector and its items through the entries' own destroy
+ * path, so this check destroys the encoded dataset with dataset_destroy()
+ * alone and leaks nothing. Valgrind's Memcheck and LeakSanitizer watch this
+ * path in the leak checks.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if the check passes, otherwise EXIT_FAILURE.
+ */
+static int check_one_hot_destroy_without_manual_cleanup(void) {
+  // The integer dataset: 0 and 2 as inputs, 1 as output.
+  const int raw_inputs[] = {0, 2};
+  struct dataset *int_dataset = create_test_dataset(raw_inputs, 2, 1);
+  if (int_dataset == NULL) {
+    printf("[Failed] the one-hot destroy check: the test dataset could not be created.\n");
+    return EXIT_FAILURE;
+  }
+  // One-hot encode the indices over three tokens.
+  struct dataset *one_hot_dataset = dataset_one_hot_encode(int_dataset, 3);
+  if (one_hot_dataset == NULL) {
+    printf("[Failed] the one-hot destroy check: the encoded dataset could not be created.\n");
+    dataset_destroy(int_dataset);
+    return EXIT_FAILURE;
+  }
+  // Destroy the encoded dataset with no manual cleanup at all: the entries'
+  // destroy path must free every vector and its items.
+  dataset_destroy(one_hot_dataset);
+  // Destroy the raw dataset.
+  dataset_destroy(int_dataset);
+  printf("[Passed] The one-hot dataset destroys with no manual cleanup.\n");
+  // Return success status.
+  return EXIT_SUCCESS;
+}
+
+/**
  * Test dataset_one_hot_encode().
  *
  * A NULL dataset must return NULL. One case encodes a one-row dataset of the
  * indices 1 and 2, with the output 0, over three tokens: each index becomes a
  * one-hot vector of three values. Another case encodes a value outside the
- * tokens: the encode must return NULL.
+ * tokens: the encode must return NULL. The last check destroys a one-hot
+ * dataset with no manual cleanup (see
+ * check_one_hot_destroy_without_manual_cleanup()).
  *
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
@@ -1893,13 +1906,8 @@ static int run_dataset_one_hot_encode_unit_tests() {
       }
     }
   }
-  // Clean up the encoded dataset: destroy each vector with its own destroy
-  // function first, so the test itself leaks nothing (see
-  // destroy_test_vectors()).
-  if (encoded_row != NULL) {
-    destroy_test_vectors(encoded_row->inputs);
-    destroy_test_vectors(encoded_row->outputs);
-  }
+  // Destroy the datasets: the entries' destroy path must free the one-hot
+  // vectors and their items, so no manual cleanup is needed here.
   dataset_destroy(one_hot_dataset);
   dataset_destroy(int_dataset);
   // A value outside the tokens: the encode must return NULL.
@@ -1918,6 +1926,11 @@ static int run_dataset_one_hot_encode_unit_tests() {
   }
   // Destroy the dataset.
   dataset_destroy(out_of_range_dataset);
+  // A one-hot dataset destroyed with no manual cleanup at all: Valgrind's
+  // Memcheck and LeakSanitizer watch this path.
+  if (check_one_hot_destroy_without_manual_cleanup() == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
   printf("\n");
   // Return exit status.
   return exit_status;

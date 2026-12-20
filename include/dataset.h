@@ -6,17 +6,33 @@
  *
  * This structure is a generic container that can hold any type of data
  * by storing a pointer to it. The actual data type is determined by the
- * context in which the data entry is used.
+ * context in which the data entry is used. The entry also carries the
+ * function that destroys its value, so destroying the entry frees the
+ * value's memory too.
  */
 struct data_entry {
   /**
    * Pointer to the data stored in the entry. The data can be of any type.
-   * It is the responsibility of the user to manage the memory and ensure
-   * proper casting when accessing the data.
+   * data_entry_destroy() frees it, through destroy_value when that is set
+   * and with free() otherwise. The proper casting is the responsibility of
+   * the code that accesses the data.
    *
    * @var void *
    */
   void *data;
+
+  /**
+   * Function that destroys the value when the entry is destroyed, or NULL
+   * to free the value with free().
+   *
+   * The create functions set it to NULL. An encoder that stores an object
+   * with its own destroy function, such as the one-hot encoder's vector,
+   * sets it to an adapter for that function, so destroying the entry frees
+   * the whole object.
+   *
+   * @var void (*)(void *)
+   */
+  void (*destroy_value)(void *);
 };
 
 /**
@@ -113,6 +129,9 @@ struct dataset {
 /**
  * Creates a new data entry instance with the given value.
  *
+ * The entry sets destroy_value to NULL, so data_entry_destroy() frees the
+ * value with free().
+ *
  * @param void *value
  *   A pointer to the value to store in the data entry
  *
@@ -134,6 +153,9 @@ struct data_entry *data_entry_create_int(int value);
 
 /**
  * Destroys a data entry, freeing all allocated memory.
+ *
+ * The entry frees its value through destroy_value when that is set, and with
+ * free() otherwise, then frees the entry itself.
  *
  * @param struct data_entry *entry
  *   The data entry to be destroyed.
