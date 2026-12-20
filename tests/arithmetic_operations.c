@@ -83,7 +83,7 @@ struct dataset *random_generate_additions(int count, int min, int max) {
     return NULL;
   }
   // Seed the random number generator using the current time for randomness.
-  srand(time(NULL));
+  srand((unsigned int)time(NULL));
   // Create rows with random integer values and their sums.
   for (int i = 0; i < count; i++) {
     // Generate a new data row with two random input integers and their sum as output.

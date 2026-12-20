@@ -133,7 +133,7 @@ struct data_entries *data_entries_create(int size) {
   new_entries->size = size;
   // Allocate memory for the array of pointers to data_entry structures.
   size_t entry_size = sizeof(struct data_entry *);
-  new_entries->entries = malloc(size * entry_size);
+  new_entries->entries = malloc((size_t)size * entry_size);
   if (new_entries->entries == NULL) {
     // Free previously allocated memory if allocation for entries fails.
     free(new_entries);
@@ -391,7 +391,7 @@ static struct data_entries *data_entry_int_encode(struct data_entry *entry, char
   }
   // Cast the data entry value to a string and get its length.
   char *string_value = (char *)entry->data;
-  int length = strlen(string_value);
+  int length = (int)strlen(string_value);
   // Create a new data_entries structure to hold the encoded integer values.
   struct data_entries *encoded_entries = data_entries_create(length);
   if (encoded_entries == NULL) {
@@ -424,6 +424,9 @@ static struct data_entries *data_entry_int_encode(struct data_entry *entry, char
  *   A new data entry containing the string representation of the integer, or NULL on failure.
  */
 static struct data_entries *data_entry_string_encode(struct data_entry *entry, char *tokens, int tokens_size) {
+  // This encoder needs neither the tokens nor their size.
+  (void)tokens;
+  (void)tokens_size;
   // Check if the input data entry is NULL or if it does not contain a value.
   if (entry == NULL || entry->data == NULL) {
     return NULL;
@@ -486,6 +489,8 @@ static void data_entry_destroy_vector_value(void *value) {
  *   or NULL if encoding fails.
  */
 static struct data_entries *data_entry_one_hot_encode(struct data_entry *entry, char *tokens, int tokens_size) {
+  // One-hot encoding needs the tokens' size but not the tokens themselves.
+  (void)tokens;
   // Validate input parameters.
   if (entry == NULL || entry->data == NULL || tokens_size <= 0) {
     return NULL;
@@ -541,8 +546,8 @@ static struct data_entries *data_entry_one_hot_encode(struct data_entry *entry, 
  *   A pointer to the allocated and initialized entries_collection array, or NULL if allocation fails.
  */
 static struct data_entries **data_entries_collection_create(int size) {
-  // Calculate the total size of the array.
-  size_t collection_size = size * sizeof(struct data_entries);
+  // Calculate the total size of the array: one pointer per entry.
+  size_t collection_size = (size_t)size * sizeof(struct data_entries *);
   struct data_entries **entries_collection = malloc(collection_size);
   if (entries_collection == NULL) {
     // Memory allocation failed.

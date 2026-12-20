@@ -77,7 +77,7 @@ app_files_to_compile=$(get_files_to_compile "$TEST_CODE_SEARCH_PATHS");
 # Compile the test app for the portable target, against the prefix. Go to the
 # build path first, so the -save-temps files stay inside it.
 cd "$BUILD_PATH" || exit;
-gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors -I"$PREFIX_PATH/include" -o "$BIN_PATH/$APP_NAME" $app_files_to_compile -L"$PREFIX_PATH/lib" -lmatrixmath -lstr;
+gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_FLAGS -I"$PREFIX_PATH/include" -o "$BIN_PATH/$APP_NAME" $app_files_to_compile -L"$PREFIX_PATH/lib" -lmatrixmath -lstr;
 if [ $? -ne 0 ]; then
   echo "Compile Failed!";
   exit 1;
