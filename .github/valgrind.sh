@@ -49,7 +49,7 @@ BUILD_PATH="$PROJECT_PATH/build/valgrind/build";   # Build directory for the app
 BIN_PATH="$PROJECT_PATH/build/valgrind/bin";       # Output directory for the app.
 APP_NAME="$BASE_NAME.app";                         # Name of the test app.
 MATRIXMATH_TAG='v2.0.0';   # Pinned tag of libmatrixmath (same pin as install_from_remote.sh).
-LIBSTR_TAG='v2.0.0';   # Pinned tag of libstr (same pin as install_from_remote.sh).
+LIBSTR_TAG='v2.1.0';   # Pinned tag of libstr (same pin as install_from_remote.sh).
 VALGRIND_FLAGS='--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect --track-origins=yes';   # The Memcheck flags.
 
 # Check that Valgrind is installed; the CI job installs it, and a host that has
