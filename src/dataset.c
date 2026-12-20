@@ -19,6 +19,9 @@ struct data_entry *data_entry_create(void *value) {
   }
   // Initialize the data with the provided value.
   entry->data = value;
+  // Initialize the value's destroy function to NULL: the entry frees the
+  // value with free() on destroy.
+  entry->destroy_value = NULL;
   // Return the newly created data entry.
   return entry;
 }
@@ -58,7 +61,13 @@ void data_entry_destroy(struct data_entry *entry) {
   }
   // Free the memory allocated for the data value.
   if (entry->data != NULL) {
-    free(entry->data);
+    // The entry's own destroy function frees the value; NULL means the value
+    // is a plain block, freed with free().
+    if (entry->destroy_value != NULL) {
+      entry->destroy_value(entry->data);
+    } else {
+      free(entry->data);
+    }
   }
   // Free the memory allocated for the data_entry structure itself.
   free(entry);
@@ -442,6 +451,24 @@ static struct data_entries *data_entry_string_encode(struct data_entry *entry, c
 }
 
 /**
+ * Destroys the value of a one-hot encoded data entry.
+ *
+ * This adapter matches the destroy_value signature the data entry uses. The
+ * one-hot encoder stores it in the entry, so data_entry_destroy() frees the
+ * vector and the items array vector_create() allocated inside it, not only
+ * the vector's struct.
+ *
+ * @param void *value
+ *   The value to destroy; the one-hot encoder stores a vector here.
+ */
+static void data_entry_destroy_vector_value(void *value) {
+  // The entry's value is a vector created by vector_create().
+  struct vector *vector_value = value;
+  // Free the vector and its items with the vector's own destroy function.
+  vector_destroy(vector_value);
+}
+
+/**
  * Encodes an integer data entry into a one-hot encoded representation.
  *
  * This function creates a new `data_entries` structure where each integer value
@@ -497,6 +524,9 @@ static struct data_entries *data_entry_one_hot_encode(struct data_entry *entry, 
     vector_destroy(one_hot_vector);
     return NULL;
   }
+  // The entry takes the vector over, so it must free the vector and its items
+  // on destroy: point destroy_value at the adapter that calls vector_destroy().
+  encoded_entries->entries[0]->destroy_value = data_entry_destroy_vector_value;
   // Return the populated one-hot encoded `data_entries` structure.
   return encoded_entries;
 }
