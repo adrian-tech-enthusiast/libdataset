@@ -521,17 +521,22 @@ static struct data_entries *data_entry_one_hot_encode(struct data_entry *entry, 
     vector_destroy(one_hot_vector);
     return NULL;
   }
-  // Create a new `data_entry` for the vector and add it to the `data_entries` structure.
-  encoded_entries->entries[0] = data_entry_create(one_hot_vector);
-  if (encoded_entries->entries[0] == NULL) {
-    // Clean up and return NULL if memory allocation fails.
+  // Create the entry for the vector into a local first, and check it before
+  // storing it in the collection, so each failure branch frees only what
+  // exists.
+  struct data_entry *encoded_entry = data_entry_create(one_hot_vector);
+  if (encoded_entry == NULL) {
+    // The entry was not created; free the collection and the vector, and
+    // return NULL.
     data_entries_destroy(encoded_entries);
     vector_destroy(one_hot_vector);
     return NULL;
   }
   // The entry takes the vector over, so it must free the vector and its items
   // on destroy: point destroy_value at the adapter that calls vector_destroy().
-  encoded_entries->entries[0]->destroy_value = data_entry_destroy_vector_value;
+  encoded_entry->destroy_value = data_entry_destroy_vector_value;
+  // The entry is complete; store it in the collection.
+  encoded_entries->entries[0] = encoded_entry;
   // Return the populated one-hot encoded `data_entries` structure.
   return encoded_entries;
 }
