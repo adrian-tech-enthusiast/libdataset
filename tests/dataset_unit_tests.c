@@ -749,6 +749,22 @@ static int run_data_entries_destroy_unit_tests() {
 }
 
 /**
+ * Check whether a data row holds entries or links.
+ *
+ * @param struct data_row *row
+ *   The row to check.
+ *
+ * @return int
+ *   Returns 1 if the row holds any entry collection or any link, otherwise 0.
+ */
+static int data_row_has_entries_or_links(struct data_row *row) {
+  if (row->inputs != NULL || row->outputs != NULL || row->previous != NULL || row->next != NULL) {
+    return 1;
+  }
+  return 0;
+}
+
+/**
  * Test data_row_create().
  *
  * The row must be created and must start empty: no entries and no links.
@@ -768,7 +784,7 @@ static int run_data_row_create_unit_tests() {
     exit_status = EXIT_FAILURE;
   } else {
     // A new row must hold no entries and no links.
-    if (row->inputs != NULL || row->outputs != NULL || row->previous != NULL || row->next != NULL) {
+    if (data_row_has_entries_or_links(row)) {
       printf("[Failed] data_row_create() failed: the new row does not start empty.\n");
       exit_status = EXIT_FAILURE;
     } else {
