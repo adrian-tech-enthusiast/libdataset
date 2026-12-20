@@ -51,7 +51,7 @@ BIN_PATH="$PROJECT_PATH/bin";
 APP_NAME="$BASE_NAME.app";
 
 # Ensure that library dependencies are installed on the local system.
-if ! [ -f /usr/local/lib/libstr.so ] || ! [ -f /usr/local/lib/libfile.so ]; then
+if ! [ -f /usr/local/lib/libstr.so ] || ! [ -f /usr/local/lib/libmatrixmath.so ]; then
   sudo "$SCRIPT_DIR/install_from_remote.sh";
 fi
 
