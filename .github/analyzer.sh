@@ -60,8 +60,10 @@ build_dependency_library 'libstr' "$LIBSTR_TAG" "$DEPS_PATH/libstr" "$PREFIX_PAT
 # Search paths for library and test code.
 TEST_CODE_SEARCH_PATHS="$PROJECT_PATH/include $PROJECT_PATH/src $PROJECT_PATH/tests";
 
-# Get the list of code files to compile.
-app_files_to_compile=$(get_files_to_compile "$TEST_CODE_SEARCH_PATHS");
+# Get the list of code files to compile; it leaves out the print program, which
+# has its own main() and is a test program, not library code, so the analyzer
+# job does not build it. The library sources stay covered through the test app.
+app_files_to_compile=$(get_files_to_compile "$TEST_CODE_SEARCH_PATHS" print_main.c);
 
 # Compile the test app with the static analyzer; -Werror turns every analyzer
 # report into an error, so the job fails when there is one. Go to the build path

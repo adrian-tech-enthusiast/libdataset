@@ -29,6 +29,9 @@
 # - LIBSTR_TAG: Pinned tag of libstr, the one install_from_remote.sh pins.
 # - VALGRIND_FLAGS: The Memcheck flags: fail on any error, report every leak kind
 #   that counts, and track where uninitialized values come from.
+# - PRINT_APP_NAME: Name of the print test app, the library's second test program.
+# - PRINT_CODE_FILES: Sources of the print app.
+# - PRINT_OUTPUT_PATH: File the print app's output goes to, for the comparison.
 
 # CPU target; Valgrind needs the portable target, so this is the default. A
 # caller may export MARCH before running the script. Set before sourcing
@@ -52,6 +55,12 @@ MATRIXMATH_TAG='v2.0.0';   # Pinned tag of libmatrixmath (same pin as install_fr
 LIBSTR_TAG='v2.1.0';   # Pinned tag of libstr (same pin as install_from_remote.sh).
 VALGRIND_FLAGS='--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect --track-origins=yes';   # The Memcheck flags.
 
+# Print test app: the library's second test program, which prints the print
+# functions' output for the build to compare with the expected file.
+PRINT_APP_NAME="$BASE_NAME.print.app";   # Name of the print test app.
+PRINT_CODE_FILES="$PROJECT_PATH/tests/print_main.c $PROJECT_PATH/src/dataset.c";   # Sources of the print app.
+PRINT_OUTPUT_PATH="$BUILD_PATH/print_output.txt";   # File the print app's output goes to.
+
 # Check that Valgrind is installed; the CI job installs it, and a host that has
 # it needs nothing.
 if ! command -v valgrind > /dev/null; then
@@ -71,8 +80,9 @@ build_dependency_library 'libstr' "$LIBSTR_TAG" "$DEPS_PATH/libstr" "$PREFIX_PAT
 # Search paths for library and test code.
 TEST_CODE_SEARCH_PATHS="$PROJECT_PATH/include $PROJECT_PATH/src $PROJECT_PATH/tests";
 
-# Get the list of code files to compile.
-app_files_to_compile=$(get_files_to_compile "$TEST_CODE_SEARCH_PATHS");
+# Get the list of code files to compile; it leaves out the print program, which
+# has its own main().
+app_files_to_compile=$(get_files_to_compile "$TEST_CODE_SEARCH_PATHS" print_main.c);
 
 # Compile the test app for the portable target, against the prefix. Go to the
 # build path first, so the -save-temps files stay inside it.
@@ -82,6 +92,9 @@ if [ $? -ne 0 ]; then
   echo "Compile Failed!";
   exit 1;
 fi;
+
+# Build the print app, the library's second test program, for the portable target.
+build_print_app "$PRINT_CODE_FILES" "$BUILD_PATH" "$BIN_PATH" "$PRINT_APP_NAME" "$PREFIX_PATH" "";
 
 # Go back to where we were before.
 cd "$PROJECT_PATH" || exit;
@@ -93,6 +106,10 @@ if [ $? -ne 0 ]; then
   echo "The test app failed under Valgrind's Memcheck!";
   exit 1;
 fi;
+
+# Run the print app under Valgrind's Memcheck and compare its output with the
+# expected file; Memcheck reports to standard error, so the output stays clean.
+compare_print_output "$BIN_PATH/$PRINT_APP_NAME" "$PRINT_OUTPUT_PATH" "$VALGRIND_FLAGS";
 
 # All clear.
 echo "The tests passed under Valgrind's Memcheck.";

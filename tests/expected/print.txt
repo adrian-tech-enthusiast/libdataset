@@ -1,0 +1,35 @@
+=== data_entry_print_int ===
+input 42: 42
+input -7: -7
+input 0: 0
+NULL entry: Invalid data entry.
+empty entry: Invalid data entry.
+=== data_entry_print_string ===
+string 'abc': 'abc'
+string '12 + 34': '12 + 34'
+string '': ''
+NULL entry: Invalid data entry.
+empty entry: Invalid data entry.
+=== data_entry_print_vector ===
+vector [1, 2, 3]: [1.0000000000000, 2.0000000000000, 3.0000000000000]
+NULL entry: Invalid data entry.
+empty entry: Invalid data entry.
+=== data_entries_print ===
+three entries: 1, 2, 3
+one entry: 7
+NULL slot: 1, 3
+NULL collection: 
+NULL print function: 
+=== dataset_print ===
+two rows:
+-----------------------------------------------
+Dataset: # rows 2.
+Row #1: Input [1, 2] - Output [3]
+Row #2: Input [4, 5] - Output [9]
+-----------------------------------------------
+empty:
+-----------------------------------------------
+Dataset: # rows 0.
+-----------------------------------------------
+NULL:
+Dataset is NULL.
