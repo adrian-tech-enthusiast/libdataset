@@ -601,8 +601,11 @@ static struct data_entries *data_entries_encode(struct data_entries *raw_entries
       index++;
     }
   }
-  // Free the temporary collection of entries.
+  // Free the temporary collection of entries: their encoded entries now belong
+  // to the new collection, so free each temporary's own entries array and its
+  // structure; destroying the entries again would free them twice.
   for (int j = 0; j < raw_entries->size; j++) {
+    free(entries_collection[j]->entries);
     free(entries_collection[j]);
   }
   free(entries_collection);
