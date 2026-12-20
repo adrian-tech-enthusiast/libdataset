@@ -66,10 +66,13 @@ TEST_CODE_SEARCH_PATHS="$PROJECT_PATH/include $PROJECT_PATH/src $PROJECT_PATH/te
 app_files_to_compile=$(get_files_to_compile "$TEST_CODE_SEARCH_PATHS" print_main.c);
 
 # Compile the test app with the static analyzer; -Werror turns every analyzer
-# report into an error, so the job fails when there is one. Go to the build path
-# first, so the -save-temps files stay inside it.
+# report into an error, so the job fails when there is one. The level is -O1,
+# not the build's -O3: at -O3 gcc's analyzer misses the leaks on the encode
+# paths, while at -O1 it follows them — before #10's fix, the analyzer at -O3
+# reported nothing on the encode paths, while at -O0 and -O1 it reported the
+# leak. Go to the build path first, so the -save-temps files stay inside it.
 cd "$BUILD_PATH" || exit;
-gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_FLAGS -fanalyzer -I"$PREFIX_PATH/include" -o "$BIN_PATH/$APP_NAME" $app_files_to_compile -L"$PREFIX_PATH/lib" -lmatrixmath -lstr;
+gcc -O1 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_FLAGS -fanalyzer -I"$PREFIX_PATH/include" -o "$BIN_PATH/$APP_NAME" $app_files_to_compile -L"$PREFIX_PATH/lib" -lmatrixmath -lstr;
 if [ $? -ne 0 ]; then
   echo "Analyze Failed! The static analyzer reported errors (or the build did).";
   exit 1;
