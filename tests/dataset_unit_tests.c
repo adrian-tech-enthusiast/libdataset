@@ -1769,7 +1769,7 @@ static int run_dataset_string_encode_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if the check passes, otherwise EXIT_FAILURE.
  */
-static int check_one_hot_destroy_without_manual_cleanup() {
+static int check_one_hot_destroy_without_manual_cleanup(void) {
   // The integer dataset: 0 and 2 as inputs, 1 as output.
   const int raw_inputs[] = {0, 2};
   struct dataset *int_dataset = create_test_dataset(raw_inputs, 2, 1);
