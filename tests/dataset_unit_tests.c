@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <strutils.h>
 #include <matrixmath.h>
 #include "../include/dataset.h"
 #include "dataset_unit_tests.h"
@@ -370,7 +371,7 @@ static struct data_row *create_test_string_row(const char *const *input_values, 
     return NULL;
   }
   for (int i = 0; i < input_count; i++) {
-    char *string_copy = strdup(input_values[i]);
+    char *string_copy = st_copy_string(input_values[i]);
     if (string_copy == NULL) {
       data_row_destroy(row);
       return NULL;
@@ -388,7 +389,7 @@ static struct data_row *create_test_string_row(const char *const *input_values, 
     data_row_destroy(row);
     return NULL;
   }
-  char *output_copy = strdup(output_value);
+  char *output_copy = st_copy_string(output_value);
   if (output_copy == NULL) {
     data_row_destroy(row);
     return NULL;
@@ -1208,7 +1209,7 @@ static int run_data_entry_print_string_unit_tests() {
   for (int i = 0; i < num_cases; i++) {
     // Copy the string to the heap: the entry takes it over and frees it on
     // destroy.
-    char *string_copy = strdup(case_values[i]);
+    char *string_copy = st_copy_string(case_values[i]);
     if (string_copy == NULL) {
       printf("[Failed] data_entry_print_string(\"%s\"): the test string could not be copied.\n", case_values[i]);
       exit_status = EXIT_FAILURE;

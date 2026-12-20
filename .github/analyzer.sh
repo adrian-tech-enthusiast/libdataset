@@ -46,7 +46,7 @@ BUILD_PATH="$PROJECT_PATH/build/analyzer/build";   # Build directory for the app
 BIN_PATH="$PROJECT_PATH/build/analyzer/bin";       # Output directory for the app.
 APP_NAME="$BASE_NAME.app";                         # Name of the test app.
 MATRIXMATH_TAG='v2.0.0';   # Pinned tag of libmatrixmath (same pin as install_from_remote.sh).
-LIBSTR_TAG='v2.0.0';   # Pinned tag of libstr (same pin as install_from_remote.sh).
+LIBSTR_TAG='v2.1.0';   # Pinned tag of libstr (same pin as install_from_remote.sh).
 
 # Clean the previous dependency sources and build outputs.
 clean_directory "$DEPS_PATH";

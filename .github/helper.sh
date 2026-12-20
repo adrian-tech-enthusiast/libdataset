@@ -197,7 +197,7 @@ create_libraries() {
 #   $5 - Extra compiler flags (e.g. the sanitizer flags); may be empty.
 #
 # Usage:
-#   build_dependency_library "libstr" "v2.0.0" "$DEPS_PATH/libstr" "$PREFIX_PATH" "";
+#   build_dependency_library "libstr" "v2.1.0" "$DEPS_PATH/libstr" "$PREFIX_PATH" "";
 build_dependency_library() {
   # Get arguments.
   local repo_name=$1;
