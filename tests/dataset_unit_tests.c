@@ -49,7 +49,8 @@ static int begin_stdout_capture(void) {
     return EXIT_FAILURE;
   }
   // Point standard output at the temporary file.
-  if (dup2(fileno(stdout_capture_file), STDOUT_FILENO) == -1) {
+  int capture_file_descriptor = fileno(stdout_capture_file);
+  if (dup2(capture_file_descriptor, STDOUT_FILENO) == -1) {
     fclose(stdout_capture_file);
     stdout_capture_file = NULL;
     close(saved_stdout_descriptor);
