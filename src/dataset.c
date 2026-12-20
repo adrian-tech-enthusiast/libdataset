@@ -477,7 +477,7 @@ static struct data_entries *data_entry_one_hot_encode(struct data_entry *entry, 
   // Initialize the vector with the one-hot encoded representation.
   for (int index = 0; index < tokens_size; index++) {
     int encoded_value = (index == value) ? 1 : 0;
-    if (vector_setl(one_hot_vector, index, encoded_value) == NULL) {
+    if (vector_set(one_hot_vector, index, encoded_value) == NULL) {
       // Clean up if setting the vector value fails.
       vector_destroy(one_hot_vector);
       return NULL;
