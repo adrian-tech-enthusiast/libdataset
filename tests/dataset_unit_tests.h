@@ -13,6 +13,6 @@
  * @return int
  *   Returns EXIT_SUCCESS if all tests pass, otherwise returns EXIT_FAILURE.
  */
-int run_dataset_unit_tests();
+int run_dataset_unit_tests(void);
 
 #endif // DATASET_UNIT_TESTS_H

@@ -250,7 +250,7 @@ static struct data_entries *encode_entry_add_one(struct data_entry *entry, char 
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entry_create_unit_tests() {
+static int run_data_entry_create_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_entry_create(x) -------------------\n");
   // The exit status of the cases below.
@@ -305,7 +305,7 @@ static int run_data_entry_create_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entry_create_int_unit_tests() {
+static int run_data_entry_create_int_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_entry_create_int(x) -------------------\n");
   // The exit status of the cases below.
@@ -358,7 +358,7 @@ static int run_data_entry_create_int_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entry_destroy_unit_tests() {
+static int run_data_entry_destroy_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_entry_destroy(x) -------------------\n");
   // The exit status of the cases below.
@@ -412,7 +412,7 @@ static int run_data_entry_destroy_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entries_create_unit_tests() {
+static int run_data_entries_create_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_entries_create(x) -------------------\n");
   // The exit status of the cases below.
@@ -471,7 +471,7 @@ static int run_data_entries_create_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entries_destroy_unit_tests() {
+static int run_data_entries_destroy_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_entries_destroy(x) -------------------\n");
   // The exit status of the cases below.
@@ -528,7 +528,7 @@ static int data_row_has_entries_or_links(struct data_row *row) {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_row_create_unit_tests() {
+static int run_data_row_create_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_row_create() -------------------\n");
   // The exit status of the cases below.
@@ -563,7 +563,7 @@ static int run_data_row_create_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_row_destroy_unit_tests() {
+static int run_data_row_destroy_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_row_destroy(x) -------------------\n");
   // The exit status of the cases below.
@@ -604,7 +604,7 @@ static int run_data_row_destroy_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_create_unit_tests() {
+static int run_dataset_create_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_create() -------------------\n");
   // The exit status of the cases below.
@@ -640,7 +640,7 @@ static int run_dataset_create_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_destroy_unit_tests() {
+static int run_dataset_destroy_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_destroy(x) -------------------\n");
   // The exit status of the cases below.
@@ -680,7 +680,7 @@ static int run_dataset_destroy_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the checks pass, otherwise EXIT_FAILURE.
  */
-static int check_append_row_rejects_null() {
+static int check_append_row_rejects_null(void) {
   // The exit status of the checks below.
   int exit_status = EXIT_SUCCESS;
   // A NULL dataset with a NULL row.
@@ -814,7 +814,7 @@ static int check_dataset_after_second_append(struct dataset *data, struct data_r
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_append_row_unit_tests() {
+static int run_dataset_append_row_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_append_row(x, x) -------------------\n");
   // The exit status of the NULL cases below.
@@ -926,7 +926,7 @@ static int check_encoded_dataset_row(struct data_row *encoded_row) {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_encode_unit_tests() {
+static int run_dataset_encode_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_encode(x, x, x, x) -------------------\n");
   // The exit status of the cases below.
@@ -1041,7 +1041,7 @@ static int check_int_encoded_dataset_row(struct data_row *encoded_row) {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_int_encode_unit_tests() {
+static int run_dataset_int_encode_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_int_encode(x, x, x) -------------------\n");
   // The exit status of the cases below.
@@ -1156,7 +1156,7 @@ static int check_string_encoded_dataset_row(struct data_row *encoded_row) {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_string_encode_unit_tests() {
+static int run_dataset_string_encode_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_string_encode(x) -------------------\n");
   // The exit status of the cases below.
@@ -1351,7 +1351,7 @@ static int check_one_hot_encoded_output(struct data_row *encoded_row) {
  * @return int
  *   Returns EXIT_SUCCESS if the check passes, otherwise EXIT_FAILURE.
  */
-static int check_one_hot_out_of_range_value() {
+static int check_one_hot_out_of_range_value(void) {
   // The exit status of the case below.
   int exit_status = EXIT_SUCCESS;
   // A value outside the tokens: the encode must return NULL.
@@ -1386,7 +1386,7 @@ static int check_one_hot_out_of_range_value() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_one_hot_encode_unit_tests() {
+static int run_dataset_one_hot_encode_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_one_hot_encode(x, x) -------------------\n");
   // The exit status of the cases below.
@@ -1456,7 +1456,7 @@ static int run_dataset_one_hot_encode_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entry_unit_tests() {
+static int run_data_entry_unit_tests(void) {
   // The exit status of the tests below.
   int exit_status = EXIT_SUCCESS;
   // Test the data entry functions.
@@ -1479,7 +1479,7 @@ static int run_data_entry_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entries_unit_tests() {
+static int run_data_entries_unit_tests(void) {
   // The exit status of the tests below.
   int exit_status = EXIT_SUCCESS;
   // Test the data entries functions.
@@ -1499,7 +1499,7 @@ static int run_data_entries_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
  */
-static int run_data_row_unit_tests() {
+static int run_data_row_unit_tests(void) {
   // The exit status of the tests below.
   int exit_status = EXIT_SUCCESS;
   // Test the data row functions.
@@ -1520,7 +1520,7 @@ static int run_data_row_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_operations_unit_tests() {
+static int run_dataset_operations_unit_tests(void) {
   // The exit status of the tests below.
   int exit_status = EXIT_SUCCESS;
   // Test the dataset functions.
@@ -1543,7 +1543,7 @@ static int run_dataset_operations_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
  */
-static int run_encoding_unit_tests() {
+static int run_encoding_unit_tests(void) {
   // The exit status of the tests below.
   int exit_status = EXIT_SUCCESS;
   // Test the encoding functions.
@@ -1566,7 +1566,7 @@ static int run_encoding_unit_tests() {
 /**
  * {@inheritdoc}
  */
-int run_dataset_unit_tests() {
+int run_dataset_unit_tests(void) {
   // Show friendly message.
   printf("=================== dataset unit tests ===================\n");
   // The exit status of the tests below.
