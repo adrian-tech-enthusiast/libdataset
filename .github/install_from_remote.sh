@@ -16,7 +16,7 @@ source "$SCRIPT_DIR/helper.sh";
 # Ensure that library dependencies are installed on the local system.
 install_dependencies_from_remote() {
    # Install 'libmatrixmath' library dependency locally from remote(Github repo).
-   install_library_from_remote "adrian-tech-enthusiast" "libmatrixmath" "v1.1.6" "libmatrixmath.so" "matrixmath.h";
+   install_library_from_remote "adrian-tech-enthusiast" "libmatrixmath" "v2.0.0" "libmatrixmath.so" "matrixmath.h";
 
    # Install 'libstr' library dependency locally from remote(Github repo).
    install_library_from_remote "adrian-tech-enthusiast" "libstr" "v2.0.0" "libstr.so" "strutils.h";

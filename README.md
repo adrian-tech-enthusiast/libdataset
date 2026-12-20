@@ -21,7 +21,7 @@ To use **Lib Dataset**, ensure you have:
 
 Additionally, the following libraries should be installed:
 
-1. [**Lib Matrix Math (libmatrixmath)**](https://github.com/adrian-tech-enthusiast/libmatrixmath?tab=readme-ov-file#installation) [v1.1.6](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v1.1.6) or later: Powerful tools for vector and matrix manipulation.
+1. [**Lib Matrix Math (libmatrixmath)**](https://github.com/adrian-tech-enthusiast/libmatrixmath?tab=readme-ov-file#installation) [v2.0.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v2.0.0) or later: Powerful tools for vector and matrix manipulation.
 2. [**Lib Strutils (libstr)**](https://github.com/adrian-tech-enthusiast/libstr?tab=readme-ov-file#installation) [v2.0.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v2.0.0) or later: Efficient functions for handling character arrays.
 
 ### 🚀 Getting Started

@@ -1199,9 +1199,9 @@ static int run_data_entry_print_vector_unit_tests() {
     return EXIT_FAILURE;
   }
   // Set the vector's values, one per line.
-  long double *first_set_value = vector_setl(vector_value, 0, 1.0);
-  long double *second_set_value = vector_setl(vector_value, 1, 2.0);
-  long double *third_set_value = vector_setl(vector_value, 2, 3.0);
+  double *first_set_value = vector_set(vector_value, 0, 1.0);
+  double *second_set_value = vector_set(vector_value, 1, 2.0);
+  double *third_set_value = vector_set(vector_value, 2, 3.0);
   if (first_set_value == NULL || second_set_value == NULL || third_set_value == NULL) {
     printf("[Failed] data_entry_print_vector(): the test vector could not be filled.\n");
     vector_destroy(vector_value);
@@ -1850,8 +1850,8 @@ static int run_dataset_one_hot_encode_unit_tests() {
         vectors_ok = 0;
       } else {
         for (int i = 0; i < 3; i++) {
-          long double *first_value = vector_getl(first_vector, i);
-          long double *second_value = vector_getl(second_vector, i);
+          double *first_value = vector_get(first_vector, i);
+          double *second_value = vector_get(second_vector, i);
           if (first_value == NULL || *first_value != expected_first_vector[i]) {
             vectors_ok = 0;
           }
@@ -1879,7 +1879,7 @@ static int run_dataset_one_hot_encode_unit_tests() {
         output_ok = 0;
       } else {
         for (int i = 0; i < 3; i++) {
-          long double *output_value = vector_getl(output_vector, i);
+          double *output_value = vector_get(output_vector, i);
           if (output_value == NULL || *output_value != expected_output_vector[i]) {
             output_ok = 0;
           }
