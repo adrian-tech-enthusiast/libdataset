@@ -1443,6 +1443,24 @@ static int check_one_hot_encoded_output(struct data_row *encoded_row) {
 }
 
 /**
+ * Check the row of the dataset dataset_one_hot_encode() produced.
+ *
+ * @param struct data_row *encoded_row
+ *   The encoded row to check.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if all checks pass, otherwise EXIT_FAILURE.
+ */
+static int check_one_hot_encoded_dataset_row(struct data_row *encoded_row) {
+  int exit_status = check_one_hot_encoded_inputs(encoded_row);
+  if (check_one_hot_encoded_output(encoded_row) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  // Return exit status.
+  return exit_status;
+}
+
+/**
  * Check that dataset_one_hot_encode() rejects a value outside the tokens.
  *
  * The dataset holds the index 3 over three tokens; the encode must return
@@ -1525,10 +1543,7 @@ static int run_dataset_one_hot_encode_unit_tests(void) {
     exit_status = EXIT_FAILURE;
   }
   if (encoded_row != NULL) {
-    if (check_one_hot_encoded_inputs(encoded_row) == EXIT_FAILURE) {
-      exit_status = EXIT_FAILURE;
-    }
-    if (check_one_hot_encoded_output(encoded_row) == EXIT_FAILURE) {
+    if (check_one_hot_encoded_dataset_row(encoded_row) == EXIT_FAILURE) {
       exit_status = EXIT_FAILURE;
     }
   }
@@ -1549,6 +1564,143 @@ static int run_dataset_one_hot_encode_unit_tests(void) {
   // Return exit status.
   return exit_status;
 }
+
+// The encoder failure checks need the test build's malloc wrapper (see
+// tests/malloc_wrapper.c), which counts the allocation calls and can fail one
+// of them; every other build compiles them away.
+#ifdef LIBDATASET_TEST_MALLOC_WRAPPER
+
+/**
+ * Encode a dataset of strings, with the ten digits as the tokens.
+ *
+ * @param struct dataset *string_dataset
+ *   The dataset to encode.
+ *
+ * @return struct dataset*
+ *   What dataset_int_encode() returns.
+ */
+static struct dataset *encode_with_digits(struct dataset *string_dataset) {
+  char digits[] = "0123456789";
+  int digit_count = (int)strlen(digits);
+  return dataset_int_encode(string_dataset, digits, digit_count);
+}
+
+/**
+ * One-hot encode a dataset of indices, over three tokens.
+ *
+ * @param struct dataset *int_dataset
+ *   The dataset to encode.
+ *
+ * @return struct dataset*
+ *   What dataset_one_hot_encode() returns.
+ */
+static struct dataset *encode_over_three_tokens(struct dataset *int_dataset) {
+  return dataset_one_hot_encode(int_dataset, 3);
+}
+
+/**
+ * Fail each allocation of an encoder in turn, and require NULL each time.
+ *
+ * These are this library's own allocations: the wrapper can't fail those that
+ * itos() and vector_create() make, inside other shared libraries.
+ *
+ * With no failure, the encoder must then still return the complete dataset:
+ * the failed runs left the raw dataset as it was. Valgrind and the sanitizers
+ * watch these runs for leaks.
+ *
+ * @param const char *encoder_name
+ *   The encoder's name, for the messages.
+ * @param struct dataset *raw_dataset
+ *   The dataset to encode, of one row.
+ * @param struct dataset *(*encode)(struct dataset *)
+ *   The encoder.
+ * @param int (*check_row)(struct data_row *)
+ *   The check of the encoded row.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if the checks pass, otherwise EXIT_FAILURE.
+ */
+static int check_encoder_allocation_failures(const char *encoder_name, struct dataset *raw_dataset, struct dataset *(*encode)(struct dataset *), int (*check_row)(struct data_row *)) {
+  int exit_status = EXIT_SUCCESS;
+  // Count the calls of one encode. With none, nothing below would be tested.
+  malloc_wrapper_reset();
+  struct dataset *encoded_dataset = encode(raw_dataset);
+  int allocation_count = malloc_wrapper_call_count();
+  dataset_destroy(encoded_dataset);
+  if (allocation_count == 0) {
+    printf("[Failed] %s() allocated nothing: expected at least one call to fail.\n", encoder_name);
+    exit_status = EXIT_FAILURE;
+  }
+  // Fail each of those calls in turn.
+  for (int failed_call = 1; failed_call <= allocation_count; failed_call++) {
+    malloc_wrapper_reset();
+    malloc_wrapper_fail_call_number(failed_call);
+    encoded_dataset = encode(raw_dataset);
+    malloc_wrapper_reset();
+    if (encoded_dataset != NULL) {
+      printf("[Failed] %s() returned a dataset when its allocation %d of %d failed: expected NULL.\n", encoder_name, failed_call, allocation_count);
+      dataset_destroy(encoded_dataset);
+      exit_status = EXIT_FAILURE;
+    }
+  }
+  // Encode once more, with no failure.
+  encoded_dataset = encode(raw_dataset);
+  if (encoded_dataset == NULL || encoded_dataset->size != 1) {
+    printf("[Failed] %s() failed after the failed allocations: expected a dataset of 1 row.\n", encoder_name);
+    exit_status = EXIT_FAILURE;
+  } else if (check_row(encoded_dataset->iterator) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  dataset_destroy(encoded_dataset);
+  if (exit_status == EXIT_SUCCESS) {
+    printf("[Passed] %s() returns NULL when any of its %d allocations fails.\n", encoder_name, allocation_count);
+  }
+  // Return exit status.
+  return exit_status;
+}
+
+/**
+ * Check that the three encoders return NULL when memory runs out partway.
+ *
+ * Each encoder gets the dataset of its own unit tests above, so the same row
+ * checks apply.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if all checks pass, otherwise EXIT_FAILURE.
+ */
+static int run_encoder_allocation_failures_unit_tests(void) {
+  // Show friendly message.
+  printf("------------------- encoders: memory running out -------------------\n");
+  // Initialize the exit status.
+  int exit_status = EXIT_SUCCESS;
+  // Create the raw datasets. A missing one fails its check: an encoder given
+  // NULL allocates nothing.
+  const char *strings[] = {"012", "9"};
+  const int numbers[] = {42, 7};
+  const int indices[] = {1, 2};
+  struct dataset *string_dataset = create_test_string_dataset(strings, 2, "5");
+  struct dataset *number_dataset = create_test_dataset(numbers, 2, 49);
+  struct dataset *index_dataset = create_test_dataset(indices, 2, 0);
+  // Check each encoder.
+  if (check_encoder_allocation_failures("dataset_int_encode", string_dataset, encode_with_digits, check_int_encoded_dataset_row) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  if (check_encoder_allocation_failures("dataset_string_encode", number_dataset, dataset_string_encode, check_string_encoded_dataset_row) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  if (check_encoder_allocation_failures("dataset_one_hot_encode", index_dataset, encode_over_three_tokens, check_one_hot_encoded_dataset_row) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  // Destroy the datasets.
+  dataset_destroy(string_dataset);
+  dataset_destroy(number_dataset);
+  dataset_destroy(index_dataset);
+  printf("\n");
+  // Return exit status.
+  return exit_status;
+}
+
+#endif /* LIBDATASET_TEST_MALLOC_WRAPPER */
 
 /**
  * Run the unit tests of the data entry functions.
@@ -1659,6 +1811,12 @@ static int run_encoding_unit_tests(void) {
   if (run_dataset_one_hot_encode_unit_tests() == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
+#ifdef LIBDATASET_TEST_MALLOC_WRAPPER
+  // Each encoder must return NULL when one of its allocations fails.
+  if (run_encoder_allocation_failures_unit_tests() == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+#endif
   // Return exit status.
   return exit_status;
 }

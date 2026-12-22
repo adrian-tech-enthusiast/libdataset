@@ -417,6 +417,11 @@ static struct data_entries *data_entry_int_encode(struct data_entry *entry, char
   for (size_t j = 0; j < length; j++) {
     int index = find_token_index(string_value[j], tokens, tokens_size);
     encoded_entries->entries[j] = data_entry_create_int(index);
+    if (encoded_entries->entries[j] == NULL) {
+      // Memory ran out: destroy the entries created so far.
+      data_entries_destroy(encoded_entries);
+      return NULL;
+    }
   }
   // Return the populated data_entries structure.
   return encoded_entries;
@@ -464,6 +469,12 @@ static struct data_entries *data_entry_string_encode(struct data_entry *entry, c
   }
   // Add the string value to the encoded entries.
   encoded_entries->entries[0] = data_entry_create(string_value);
+  if (encoded_entries->entries[0] == NULL) {
+    // Memory ran out: the string belongs to no entry, so free it here.
+    free(string_value);
+    data_entries_destroy(encoded_entries);
+    return NULL;
+  }
   // Return the populated data_entries structure.
   return encoded_entries;
 }
