@@ -1,92 +1,49 @@
 #!/bin/bash
 #
 # @file build.sh
-# @brief Script to build the main application and create libraries.
+# @brief Builds this library and runs its tests, or one of its other checks.
 #
-# This script sets up the environment and builds the main application executable
-# and the associated shared and static libraries. It uses helper functions defined
-# in helper.sh for various build-related tasks.
+# The build, the checks and the release are shared by the C libraries and live
+# in c-library-ci. This script fetches them at the commit below, once, and
+# hands over to them. .github/library.conf holds what is particular to this
+# library, and .github/deps.txt, if there is one, the libraries it needs.
 #
 # @usage
-# Run this script from the root of your project:
-#   ./build.sh;
+#   .github/build.sh              # the library and its tests, into bin/
+#   .github/build.sh sanitizers   # or valgrind, or analyzer
 #
-# Global settings:
-# - BASE_NAME: Base name for the project.
-# - PROJECT_PATH: Root path of the project.
-# - TEST_DEPENDENCIES: Dependencies for tests.
-# - LIBRARY_DEPENDENCIES: Dependencies for libraries.
-# - LIBRARY_CODE_SEARCH_PATHS: Search paths for library code.
-# - TEST_CODE_SEARCH_PATHS: Search paths for test code.
-# - BASE_BUILD_PATH: Base build directory.
-# - LIBRARY_BUILD_PATH: Build directory for libraries.
-# - TEST_BUILD_PATH: Build directory for tests.
-# - BIN_PATH: Output directory for binaries.
-# - APP_NAME: Name of the main application.
-# - PRINT_APP_NAME: Name of the print test app, the library's second test program.
-# - PRINT_CODE_FILES: Sources of the print app.
-# - PRINT_OUTPUT_PATH: File the print app's output goes to, for the comparison.
+# Environment:
+#   C_LIBRARY_CI_PATH  a local copy of c-library-ci to use instead
 
-# Determine the directory of the script
-SCRIPT_DIR=$(dirname "$(readlink -f "$0")");
-# Load helper functions
-source "$SCRIPT_DIR/helper.sh";
+COMMIT='0d3b53c2dfddfc9baf23d3ce506a5d915fc7d431';   # c-library-ci v1.0.0; the two workflows name the same one.
+REPOSITORY='https://github.com/adrian-tech-enthusiast/c-library-ci.git';
+FETCH_ATTEMPTS=3;   # The tries: a short network fault must not fail a job.
 
-# Global Settings.
-BASE_NAME='libdataset';   # Base name for the project.
-PROJECT_PATH=$(pwd);   # Root path of the project.
+# Find this library's folder.
+script_path=$(readlink -f "$0");
+github_path=$(dirname "$script_path");
+PROJECT_PATH=$(dirname "$github_path");
 
-# Dependencies for tests and library (add as needed).
-TEST_DEPENDENCIES='-lmatrixmath -lstr';
-LIBRARY_DEPENDENCIES='-lmatrixmath -lstr';
+# Fetch the shared scripts, unless an earlier run did.
+shared_path=${C_LIBRARY_CI_PATH:-$PROJECT_PATH/build/c-library-ci/$COMMIT};
+if [ ! -d "$shared_path" ]; then
+  mkdir -p "$PROJECT_PATH/build/c-library-ci";
+  fetch_path=$(mktemp -d "$PROJECT_PATH/build/c-library-ci/fetch.XXXXXX");
+  git init --quiet "$fetch_path";
+  for ((attempt = 1; attempt <= FETCH_ATTEMPTS; attempt++)); do
+    git -C "$fetch_path" fetch --quiet --depth 1 "$REPOSITORY" "$COMMIT" && break;
+    sleep 5;
+  done;
 
-# Search paths for library and test code.
-LIBRARY_CODE_SEARCH_PATHS="$PROJECT_PATH/include $PROJECT_PATH/src";
-TEST_CODE_SEARCH_PATHS="$LIBRARY_CODE_SEARCH_PATHS $PROJECT_PATH/tests";
-
-# Build paths.
-BASE_BUILD_PATH="$PROJECT_PATH/build";
-LIBRARY_BUILD_PATH="$BASE_BUILD_PATH/library";
-TEST_BUILD_PATH="$BASE_BUILD_PATH/test";
-
-# Output paths.
-BIN_PATH="$PROJECT_PATH/bin";
-APP_NAME="$BASE_NAME.app";
-
-# Print test app: the library's second test program, which prints the print
-# functions' output for the build to compare with the expected file.
-PRINT_APP_NAME="$BASE_NAME.print.app";   # Name of the print test app.
-PRINT_CODE_FILES="$PROJECT_PATH/tests/print_main.c $PROJECT_PATH/src/dataset.c";   # Sources of the print app.
-PRINT_OUTPUT_PATH="$BASE_BUILD_PATH/print_output.txt";   # File the print app's output goes to.
-
-# Ensure that library dependencies are installed on the local system.
-if ! [ -f /usr/local/lib/libstr.so ] || ! [ -f /usr/local/lib/libmatrixmath.so ]; then
-  sudo "$SCRIPT_DIR/install_from_remote.sh";
-fi
-
-# Clean up build directory before start the build.
-clean_directory "$BASE_BUILD_PATH";
-
-# Build the main app; it leaves out the print program, which has its own main().
-app_files_to_compile=$(get_files_to_compile "$TEST_CODE_SEARCH_PATHS" print_main.c);
-build_app "$app_files_to_compile" $TEST_BUILD_PATH $APP_NAME "$TEST_DEPENDENCIES" $BIN_PATH;
-
-# Create shared and static libraries.
-library_files_to_compile=$(get_files_to_compile "$LIBRARY_CODE_SEARCH_PATHS");
-create_libraries "$library_files_to_compile" $LIBRARY_BUILD_PATH $BASE_NAME "$LIBRARY_DEPENDENCIES" $BIN_PATH;
-
-# Build the print app, the library's second test program.
-build_print_app "$PRINT_CODE_FILES" $TEST_BUILD_PATH $BIN_PATH $PRINT_APP_NAME "" "";
-
-# Clean precompiled header files from the project directories.
-clean_project_precompiled_headers "$PROJECT_PATH" > /dev/null;
-
-# Test the APP execution; a failing test fails the build.
-"$BIN_PATH/$APP_NAME";
-if [ $? -ne 0 ]; then
-  echo "The test app failed!";
-  exit 1;
+  # git checks what it fetched against the hash, so this is that commit.
+  git -C "$fetch_path" -c advice.detachedHead=false checkout --quiet "$COMMIT";
+  if [ $? -ne 0 ]; then
+    echo "Error: cannot fetch c-library-ci at $COMMIT." >&2;
+    rm -rf "$fetch_path";
+    exit 1;
+  fi;
+  # Another job may have put it there first; its copy is the same.
+  mv -T "$fetch_path" "$shared_path" 2> /dev/null || rm -rf "$fetch_path";
 fi;
 
-# Run the print app and compare its output with the expected file.
-compare_print_output "$BIN_PATH/$PRINT_APP_NAME" "$PRINT_OUTPUT_PATH" "";
+exec "$shared_path/scripts/run.sh" "$PROJECT_PATH" "$@";
