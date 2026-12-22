@@ -1,21 +1,44 @@
 #include <stddef.h>
 #include "malloc_wrapper.h"
 
-// The wrapper serves the build that links the test app with -Wl,--wrap=malloc
-// and defines LIBDATASET_TEST_MALLOC_WRAPPER (the canonical test build,
-// .github/build.sh); every other build compiles it away.
+/**
+ * The wrapper serves the build that links the test app with -Wl,--wrap=malloc
+ * and defines LIBDATASET_TEST_MALLOC_WRAPPER (the canonical test build,
+ * .github/build.sh); every other build compiles it away.
+ */
 #ifdef LIBDATASET_TEST_MALLOC_WRAPPER
 
-// The real allocator: with -Wl,--wrap=malloc, every allocation call in the
-// app is redirected to __wrap_malloc below, and __real_malloc resolves to the
-// libc function itself.
+/**
+ * The C library's malloc(): the linker gives it this name when it redirects
+ * every call of the app to __wrap_malloc().
+ *
+ * @param size_t size
+ *   The number of bytes to allocate.
+ *
+ * @return void*
+ *   The new block; otherwise NULL.
+ */
 void *__real_malloc(size_t size);
 
-// The entry point the linker redirects the app's allocation calls to.
+/**
+ * Serve one malloc call of the test app.
+ *
+ * The linker redirects every malloc call in the app here
+ * (-Wl,--wrap=malloc). It counts the call and either fails it, when the test
+ * asked for this call number to fail, or serves it from the real allocator.
+ *
+ * @param size_t size
+ *   The number of bytes to allocate.
+ *
+ * @return void*
+ *   The allocated block, or NULL for the call number the test asked to fail.
+ */
 void *__wrap_malloc(size_t size);
 
-// The number of calls since the last reset, and the number of the call to fail
-// (0 fails none). The tests are single-threaded, so plain globals need no lock.
+/**
+ * The number of calls since the last reset, and the number of the call to fail
+ * (0 fails none). The tests are single-threaded, so plain globals need no lock.
+ */
 static int call_count = 0;
 static int fail_call_number = 0;
 
@@ -38,19 +61,7 @@ int malloc_wrapper_call_count(void) {
   return call_count;
 }
 
-/**
- * Serve one malloc call of the test app.
- *
- * The linker redirects every malloc call in the app here
- * (-Wl,--wrap=malloc). It counts the call and either fails it, when the test
- * asked for this call number to fail, or serves it from the real allocator.
- *
- * @param size_t size
- *   The number of bytes to allocate.
- *
- * @return void*
- *   The allocated block, or NULL for the call number the test asked to fail.
- */
+/** {@inheritdoc} */
 void *__wrap_malloc(size_t size) {
   // Count the call.
   call_count = call_count + 1;
@@ -64,4 +75,4 @@ void *__wrap_malloc(size_t size) {
   return block;
 }
 
-#endif /* LIBDATASET_TEST_MALLOC_WRAPPER */
+#endif // LIBDATASET_TEST_MALLOC_WRAPPER

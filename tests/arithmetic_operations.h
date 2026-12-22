@@ -3,7 +3,9 @@
 
 #include "../include/dataset.h"
 
-// Define constants for the number of inputs and outputs for each data row.
+/**
+ * Define constants for the number of inputs and outputs for each data row.
+ */
 #define NUM_INPUTS 2
 #define NUM_OUTPUTS 1
 

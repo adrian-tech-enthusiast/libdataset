@@ -435,9 +435,11 @@ static int check_data_entries_create_zero_size(void) {
   return EXIT_SUCCESS;
 }
 
-// The negative-size check needs the test build's malloc wrapper (see
-// tests/malloc_wrapper.c), which counts the allocation calls; every other
-// build compiles it away.
+/**
+ * The negative-size check needs the test build's malloc wrapper (see
+ * tests/malloc_wrapper.c), which counts the allocation calls; every other
+ * build compiles it away.
+ */
 #ifdef LIBDATASET_TEST_MALLOC_WRAPPER
 /**
  * Check that data_entries_create() refuses a negative size with NULL and no
@@ -1346,6 +1348,31 @@ static int check_one_hot_destroy_without_manual_cleanup(void) {
 }
 
 /**
+ * Tell whether a vector holds the three values expected of it.
+ *
+ * @param struct vector *vector
+ *   The vector, or NULL.
+ * @param const int *expected_values
+ *   The three values.
+ *
+ * @return int
+ *   Returns 1 when the vector has three items and they are the values,
+ *   otherwise 0.
+ */
+static int vector_holds_values(struct vector *vector, const int *expected_values) {
+  if (vector == NULL || vector->capacity != 3) {
+    return 0;
+  }
+  for (int i = 0; i < 3; i++) {
+    double *value = vector_get(vector, i);
+    if (value == NULL || *value != expected_values[i]) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+/**
  * Check the input vectors of the row dataset_one_hot_encode() produced.
  *
  * The inputs hold the one-hot vectors of the indices 1 and 2 over three
@@ -1370,24 +1397,9 @@ static int check_one_hot_encoded_inputs(struct data_row *encoded_row) {
   } else {
     struct vector *first_vector = (struct vector *)encoded_row->inputs->entries[0]->data;
     struct vector *second_vector = (struct vector *)encoded_row->inputs->entries[1]->data;
-    int vectors_ok = 1;
-    if (first_vector == NULL || second_vector == NULL) {
-      vectors_ok = 0;
-    } else if (first_vector->capacity != 3 || second_vector->capacity != 3) {
-      vectors_ok = 0;
-    } else {
-      for (int i = 0; i < 3; i++) {
-        double *first_value = vector_get(first_vector, i);
-        double *second_value = vector_get(second_vector, i);
-        if (first_value == NULL || *first_value != expected_first_vector[i]) {
-          vectors_ok = 0;
-        }
-        if (second_value == NULL || *second_value != expected_second_vector[i]) {
-          vectors_ok = 0;
-        }
-      }
-    }
-    if (vectors_ok == 0) {
+    int first_ok = vector_holds_values(first_vector, expected_first_vector);
+    int second_ok = vector_holds_values(second_vector, expected_second_vector);
+    if (first_ok == 0 || second_ok == 0) {
       printf("[Failed] The encoded inputs failed: expected the vectors [0, 1, 0] and [0, 0, 1].\n");
       exit_status = EXIT_FAILURE;
     } else {
@@ -1420,17 +1432,7 @@ static int check_one_hot_encoded_output(struct data_row *encoded_row) {
     exit_status = EXIT_FAILURE;
   } else {
     struct vector *output_vector = (struct vector *)encoded_row->outputs->entries[0]->data;
-    int output_ok = 1;
-    if (output_vector == NULL || output_vector->capacity != 3) {
-      output_ok = 0;
-    } else {
-      for (int i = 0; i < 3; i++) {
-        double *output_value = vector_get(output_vector, i);
-        if (output_value == NULL || *output_value != expected_output_vector[i]) {
-          output_ok = 0;
-        }
-      }
-    }
+    int output_ok = vector_holds_values(output_vector, expected_output_vector);
     if (output_ok == 0) {
       printf("[Failed] The encoded output failed: expected the vector [1, 0, 0].\n");
       exit_status = EXIT_FAILURE;
@@ -1565,9 +1567,11 @@ static int run_dataset_one_hot_encode_unit_tests(void) {
   return exit_status;
 }
 
-// The encoder failure checks need the test build's malloc wrapper (see
-// tests/malloc_wrapper.c), which counts the allocation calls and can fail one
-// of them; every other build compiles them away.
+/**
+ * The encoder failure checks need the test build's malloc wrapper (see
+ * tests/malloc_wrapper.c), which counts the allocation calls and can fail one
+ * of them; every other build compiles them away.
+ */
 #ifdef LIBDATASET_TEST_MALLOC_WRAPPER
 
 /**
@@ -1700,7 +1704,7 @@ static int run_encoder_allocation_failures_unit_tests(void) {
   return exit_status;
 }
 
-#endif /* LIBDATASET_TEST_MALLOC_WRAPPER */
+#endif // LIBDATASET_TEST_MALLOC_WRAPPER
 
 /**
  * Run the unit tests of the data entry functions.
