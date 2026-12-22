@@ -165,11 +165,15 @@ void data_entry_destroy(struct data_entry *entry);
 /**
  * Creates a collection of data entries with the specified size.
  *
+ * A negative size is refused: the function returns NULL before any
+ * allocation. A size of zero creates an empty collection.
+ *
  * @param int size
- *   The number of data entries to create.
+ *   The number of data entries to create; it must not be negative.
  *
  * @return struct data_entries*
- *   A pointer to the newly created data entries collection, or NULL on failure.
+ *   A pointer to the newly created data entries collection, or NULL if the
+ *   size is negative or an allocation fails.
  */
 struct data_entries *data_entries_create(int size);
 

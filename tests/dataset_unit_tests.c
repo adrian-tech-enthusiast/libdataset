@@ -1,10 +1,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <strutils.h>
 #include <matrixmath.h>
 #include "../include/dataset.h"
 #include "dataset_unit_tests.h"
+#include "malloc_wrapper.h"
 
 /**
  * Create a test row with integer entries.
@@ -402,12 +404,100 @@ static int run_data_entry_destroy_unit_tests(void) {
 }
 
 /**
+ * Check that data_entries_create() still creates a collection for a size of
+ * zero: the create refuses only negative sizes.
+ *
+ * The collection must hold the size zero. Its entries array is a zero-byte
+ * block, and the C standard leaves what malloc(0) returns implementation-
+ * defined, so the check does not assert on that pointer.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if the case passes, otherwise EXIT_FAILURE.
+ */
+static int check_data_entries_create_zero_size(void) {
+  // Create the empty collection.
+  struct data_entries *entries = data_entries_create(0);
+  if (entries == NULL) {
+    printf("[Failed] data_entries_create(0) failed: the empty collection could not be created.\n");
+    return EXIT_FAILURE;
+  }
+  // The collection must hold the requested size.
+  if (entries->size != 0) {
+    printf("[Failed] data_entries_create(0) failed: the size is wrong.\n");
+    data_entries_destroy(entries);
+    return EXIT_FAILURE;
+  }
+  // Print success message.
+  printf("[Passed] data_entries_create(0) holds an empty collection.\n");
+  // Destroy the collection.
+  data_entries_destroy(entries);
+  // Return success status.
+  return EXIT_SUCCESS;
+}
+
+// The negative-size check needs the test build's malloc wrapper (see
+// tests/malloc_wrapper.c), which counts the allocation calls; every other
+// build compiles it away.
+#ifdef LIBDATASET_TEST_MALLOC_WRAPPER
+/**
+ * Check that data_entries_create() refuses a negative size with NULL and no
+ * allocation call at all.
+ *
+ * The create takes an int size: a negative one becomes huge as a size_t, and
+ * the allocation would fail by luck rather than by a check, so the refusal
+ * must come before the first allocation. Each case counts the allocation
+ * calls with the wrapper, and requires the count to stay 0.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
+ */
+static int check_data_entries_create_negative_sizes(void) {
+  // The exit status of the cases below.
+  int exit_status = EXIT_SUCCESS;
+  // The negative sizes to refuse, one row per case: one past zero and the
+  // most negative int.
+  const int negative_sizes[] = {-1, INT_MIN};
+  // Calculate the number of cases to test.
+  int num_cases = sizeof(negative_sizes) / sizeof(negative_sizes[0]);
+  // Run every case.
+  for (int i = 0; i < num_cases; i++) {
+    const int size = negative_sizes[i];
+    // Start counting the allocation calls, then create the collection.
+    malloc_wrapper_reset();
+    struct data_entries *entries = data_entries_create(size);
+    // Read the call count before resetting the wrapper again.
+    int allocation_count = malloc_wrapper_call_count();
+    // Reset the counter, so no later check counts these calls.
+    malloc_wrapper_reset();
+    // The negative size must be refused with NULL.
+    if (entries != NULL) {
+      printf("[Failed] data_entries_create(%d) failed: the negative size returned a collection.\n", size);
+      data_entries_destroy(entries);
+      exit_status = EXIT_FAILURE;
+    }
+    // The refusal must come before any allocation: no call was made.
+    if (allocation_count != 0) {
+      printf("[Failed] data_entries_create(%d) failed: it made %d allocation call(s) before refusing.\n", size, allocation_count);
+      exit_status = EXIT_FAILURE;
+    }
+    if (entries == NULL && allocation_count == 0) {
+      // Print success message.
+      printf("[Passed] data_entries_create(%d) returned NULL with no allocation call.\n", size);
+    }
+  }
+  // Return exit status.
+  return exit_status;
+}
+#endif
+
+/**
  * Test data_entries_create().
  *
  * Each case creates a collection of a size: it must be created, hold the
  * requested size and its entries array, and every entry pointer must start at
- * NULL, so a partial destroy is safe. Size 0 is not tested: the header does
- * not document it, and malloc(0)'s result is implementation-defined.
+ * NULL, so a partial destroy is safe. The zero-size check adds that a size of
+ * zero still creates a collection, and the negative-size check adds that a
+ * negative size is refused with NULL and no allocation call.
  *
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
@@ -456,6 +546,16 @@ static int run_data_entries_create_unit_tests(void) {
     // Destroy the collection.
     data_entries_destroy(entries);
   }
+  // A size of zero must still create a collection.
+  if (check_data_entries_create_zero_size() == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+#ifdef LIBDATASET_TEST_MALLOC_WRAPPER
+  // A negative size must be refused with NULL and no allocation call.
+  if (check_data_entries_create_negative_sizes() == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+#endif
   printf("\n");
   // Return exit status.
   return exit_status;

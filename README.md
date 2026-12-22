@@ -32,12 +32,12 @@ Ready to dive in? Clone the **Lib Dataset** repository and follow the installati
 
 To obtain the most recent stable version of the library, download it from the [official GitHub repository](https://github.com/adrian-tech-enthusiast/libdataset).
 
-First, confirm the latest version available on the [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). At the time of writing, the latest stable version is `1.0.1`.
+First, confirm the latest version available on the [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). At the time of writing, the latest stable version is `1.0.2`.
 
-1. Download the `1.0.1` release and save the shared library file at `/usr/local/lib/libdataset.so`:
+1. Download the `1.0.2` release and save the shared library file at `/usr/local/lib/libdataset.so`:
 
     ```bash
-    sudo curl -L "https://github.com/adrian-tech-enthusiast/libdataset/releases/download/v1.0.1/libdataset.so" -o /usr/local/lib/libdataset.so
+    sudo curl -L "https://github.com/adrian-tech-enthusiast/libdataset/releases/download/v1.0.2/libdataset.so" -o /usr/local/lib/libdataset.so
     ```
 
 2. Update the system's dynamic loader cache to include the new library:
@@ -55,7 +55,7 @@ First, confirm the latest version available on the [releases page](https://githu
 3. Copy the library header file (`dataset.h`) to a location in your compiler's search path, such as `/usr/include` or `/usr/local/include`:
 
     ```bash
-    sudo curl -L "https://raw.githubusercontent.com/adrian-tech-enthusiast/libdataset/v1.0.1/include/dataset.h" -o /usr/local/include/dataset.h;
+    sudo curl -L "https://raw.githubusercontent.com/adrian-tech-enthusiast/libdataset/v1.0.2/include/dataset.h" -o /usr/local/include/dataset.h;
     ```
 
     You can now include the library headers in your C project:
