@@ -1,254 +1,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#include <strutils.h>
 #include <matrixmath.h>
 #include "../include/dataset.h"
 #include "dataset_unit_tests.h"
-
-// The separator line dataset_print() writes above and below the rows.
-#define PRINT_SEPARATOR "-----------------------------------------------"
-
-// The message the entry print functions write when they get no entry.
-#define INVALID_ENTRY_MESSAGE "Invalid data entry.\n"
-
-// The message dataset_print() writes when it gets no dataset.
-#define NULL_DATASET_MESSAGE "Dataset is NULL.\n"
-
-// The descriptor of the real standard output, saved while the output is
-// captured; -1 while no capture runs.
-static int saved_stdout_descriptor = -1;
-// The temporary file the captured output is written into; NULL while no
-// capture runs.
-static FILE *stdout_capture_file = NULL;
-
-/**
- * Redirect standard output into a temporary file, so the next prints are
- * captured instead of shown.
- *
- * The real standard output descriptor is saved; end_stdout_capture() restores
- * it and reads the captured text back. Call it only while no capture runs.
- *
- * @return int
- *   Returns EXIT_SUCCESS when the output is captured, otherwise
- *   EXIT_FAILURE.
- */
-static int begin_stdout_capture(void) {
-  // Flush what is already buffered, so the capture holds the next prints only.
-  fflush(stdout);
-  // Save the real standard output, to restore it after the capture.
-  saved_stdout_descriptor = dup(STDOUT_FILENO);
-  if (saved_stdout_descriptor == -1) {
-    return EXIT_FAILURE;
-  }
-  // Create the temporary file the captured prints go into.
-  stdout_capture_file = tmpfile();
-  if (stdout_capture_file == NULL) {
-    close(saved_stdout_descriptor);
-    saved_stdout_descriptor = -1;
-    return EXIT_FAILURE;
-  }
-  // Point standard output at the temporary file.
-  int capture_file_descriptor = fileno(stdout_capture_file);
-  if (dup2(capture_file_descriptor, STDOUT_FILENO) == -1) {
-    fclose(stdout_capture_file);
-    stdout_capture_file = NULL;
-    close(saved_stdout_descriptor);
-    saved_stdout_descriptor = -1;
-    return EXIT_FAILURE;
-  }
-  // Return success status.
-  return EXIT_SUCCESS;
-}
-
-/**
- * Restore standard output and return the text captured since
- * begin_stdout_capture().
- *
- * @param char **captured_text
- *   On success, points to the captured text in a heap block; the caller frees
- *   it with free(). The helper sets it to NULL on failure.
- *
- * @return int
- *   Returns EXIT_SUCCESS on success, otherwise EXIT_FAILURE.
- */
-static int end_stdout_capture(char **captured_text) {
-  *captured_text = NULL;
-  // Flush the captured prints into the temporary file.
-  fflush(stdout);
-  // Restore the real standard output.
-  if (dup2(saved_stdout_descriptor, STDOUT_FILENO) == -1) {
-    close(saved_stdout_descriptor);
-    saved_stdout_descriptor = -1;
-    fclose(stdout_capture_file);
-    stdout_capture_file = NULL;
-    return EXIT_FAILURE;
-  }
-  close(saved_stdout_descriptor);
-  saved_stdout_descriptor = -1;
-  // Measure the captured size: the writes through the saved descriptor moved
-  // the shared file offset to the end of the captured text.
-  long captured_size = ftell(stdout_capture_file);
-  if (captured_size < 0) {
-    fclose(stdout_capture_file);
-    stdout_capture_file = NULL;
-    return EXIT_FAILURE;
-  }
-  // Go to the start of the temporary file to read the text back.
-  if (fseek(stdout_capture_file, 0, SEEK_SET) != 0) {
-    fclose(stdout_capture_file);
-    stdout_capture_file = NULL;
-    return EXIT_FAILURE;
-  }
-  // Read the captured text into a heap block, with its NUL terminator.
-  char *text = malloc((size_t)captured_size + 1);
-  if (text == NULL) {
-    fclose(stdout_capture_file);
-    stdout_capture_file = NULL;
-    return EXIT_FAILURE;
-  }
-  size_t read_size = fread(text, 1, (size_t)captured_size, stdout_capture_file);
-  text[read_size] = '\0';
-  // Close the temporary file; the close removes it.
-  fclose(stdout_capture_file);
-  stdout_capture_file = NULL;
-  // Hand the captured text to the caller.
-  *captured_text = text;
-  // Return success status.
-  return EXIT_SUCCESS;
-}
-
-/**
- * Capture the text one of the entry print functions writes for an entry.
- *
- * @param void (*print_function)(struct data_entry *)
- *   The print function to run.
- * @param struct data_entry *entry
- *   The entry the function prints.
- * @param char **printed_text
- *   On success, the captured text in a heap block the caller frees; the
- *   helper sets it to NULL on failure.
- *
- * @return int
- *   Returns EXIT_SUCCESS on success, otherwise EXIT_FAILURE.
- */
-static int capture_entry_print(void (*print_function)(struct data_entry *), struct data_entry *entry, char **printed_text) {
-  *printed_text = NULL;
-  // Capture the output the function writes.
-  if (begin_stdout_capture() == EXIT_FAILURE) {
-    return EXIT_FAILURE;
-  }
-  print_function(entry);
-  // Restore the output and read the captured text.
-  return end_stdout_capture(printed_text);
-}
-
-/**
- * Capture the text data_entries_print() writes for a collection.
- *
- * @param struct data_entries *entries
- *   The collection the function prints.
- * @param void (*print_entry)(struct data_entry *)
- *   The print function data_entries_print() runs for each entry.
- * @param char **printed_text
- *   On success, the captured text in a heap block the caller frees; the
- *   helper sets it to NULL on failure.
- *
- * @return int
- *   Returns EXIT_SUCCESS on success, otherwise EXIT_FAILURE.
- */
-static int capture_entries_print(struct data_entries *entries, void (*print_entry)(struct data_entry *), char **printed_text) {
-  *printed_text = NULL;
-  // Capture the output the function writes.
-  if (begin_stdout_capture() == EXIT_FAILURE) {
-    return EXIT_FAILURE;
-  }
-  data_entries_print(entries, print_entry);
-  // Restore the output and read the captured text.
-  return end_stdout_capture(printed_text);
-}
-
-/**
- * Capture the text dataset_print() writes for a dataset.
- *
- * @param struct dataset *data
- *   The dataset the function prints.
- * @param void (*print_entry)(struct data_entry *)
- *   The print function dataset_print() runs for each entry.
- * @param char **printed_text
- *   On success, the captured text in a heap block the caller frees; the
- *   helper sets it to NULL on failure.
- *
- * @return int
- *   Returns EXIT_SUCCESS on success, otherwise EXIT_FAILURE.
- */
-static int capture_dataset_print(struct dataset *data, void (*print_entry)(struct data_entry *), char **printed_text) {
-  *printed_text = NULL;
-  // Capture the output the function writes.
-  if (begin_stdout_capture() == EXIT_FAILURE) {
-    return EXIT_FAILURE;
-  }
-  dataset_print(data, print_entry);
-  // Restore the output and read the captured text.
-  return end_stdout_capture(printed_text);
-}
-
-/**
- * Compare the text a print function wrote with the expected text, print the
- * result of the case, and free the captured text.
- *
- * @param const char *case_name
- *   The case being checked, for the messages.
- * @param char *printed_text
- *   The text the function wrote, in a heap block; this function frees it.
- * @param const char *expected_text
- *   The text the function must have written.
- *
- * @return int
- *   Returns EXIT_SUCCESS when the text matches, otherwise EXIT_FAILURE.
- */
-static int check_printed_text(const char *case_name, char *printed_text, const char *expected_text) {
-  if (printed_text == NULL) {
-    printf("[Failed] %s failed: the captured text could not be read.\n", case_name);
-    return EXIT_FAILURE;
-  }
-  if (strcmp(printed_text, expected_text) != 0) {
-    printf("[Failed] %s failed: expected '%s', got '%s'.\n", case_name, expected_text, printed_text);
-    free(printed_text);
-    return EXIT_FAILURE;
-  }
-  printf("[Passed] %s prints '%s'.\n", case_name, expected_text);
-  free(printed_text);
-  // Return success status.
-  return EXIT_SUCCESS;
-}
-
-/**
- * Capture the text a print function writes for an entry, and check it against
- * the expected text.
- *
- * @param void (*print_function)(struct data_entry *)
- *   The print function to run.
- * @param struct data_entry *entry
- *   The entry the function prints; it may be NULL.
- * @param const char *case_name
- *   The name of the case being checked, for the messages.
- * @param const char *expected_text
- *   The text the function must have written.
- *
- * @return int
- *   Returns EXIT_SUCCESS when the text matches, otherwise EXIT_FAILURE.
- */
-static int check_entry_print(void (*print_function)(struct data_entry *), struct data_entry *entry, const char *case_name, const char *expected_text) {
-  char *printed_text = NULL;
-  // Capture the output the function writes.
-  if (capture_entry_print(print_function, entry, &printed_text) == EXIT_FAILURE) {
-    printf("[Failed] %s: the printed text could not be captured.\n", case_name);
-    return EXIT_FAILURE;
-  }
-  // Check the captured text against the expected text.
-  return check_printed_text(case_name, printed_text, expected_text);
-}
 
 /**
  * Create a test row with integer entries.
@@ -370,7 +126,7 @@ static struct data_row *create_test_string_row(const char *const *input_values, 
     return NULL;
   }
   for (int i = 0; i < input_count; i++) {
-    char *string_copy = strdup(input_values[i]);
+    char *string_copy = st_copy_string(input_values[i]);
     if (string_copy == NULL) {
       data_row_destroy(row);
       return NULL;
@@ -388,7 +144,7 @@ static struct data_row *create_test_string_row(const char *const *input_values, 
     data_row_destroy(row);
     return NULL;
   }
-  char *output_copy = strdup(output_value);
+  char *output_copy = st_copy_string(output_value);
   if (output_copy == NULL) {
     data_row_destroy(row);
     return NULL;
@@ -494,7 +250,7 @@ static struct data_entries *encode_entry_add_one(struct data_entry *entry, char 
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entry_create_unit_tests() {
+static int run_data_entry_create_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_entry_create(x) -------------------\n");
   // The exit status of the cases below.
@@ -549,7 +305,7 @@ static int run_data_entry_create_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entry_create_int_unit_tests() {
+static int run_data_entry_create_int_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_entry_create_int(x) -------------------\n");
   // The exit status of the cases below.
@@ -602,7 +358,7 @@ static int run_data_entry_create_int_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entry_destroy_unit_tests() {
+static int run_data_entry_destroy_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_entry_destroy(x) -------------------\n");
   // The exit status of the cases below.
@@ -656,7 +412,7 @@ static int run_data_entry_destroy_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entries_create_unit_tests() {
+static int run_data_entries_create_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_entries_create(x) -------------------\n");
   // The exit status of the cases below.
@@ -715,7 +471,7 @@ static int run_data_entries_create_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entries_destroy_unit_tests() {
+static int run_data_entries_destroy_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_entries_destroy(x) -------------------\n");
   // The exit status of the cases below.
@@ -772,7 +528,7 @@ static int data_row_has_entries_or_links(struct data_row *row) {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_row_create_unit_tests() {
+static int run_data_row_create_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_row_create() -------------------\n");
   // The exit status of the cases below.
@@ -807,7 +563,7 @@ static int run_data_row_create_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_data_row_destroy_unit_tests() {
+static int run_data_row_destroy_unit_tests(void) {
   // Show friendly message.
   printf("------------------- data_row_destroy(x) -------------------\n");
   // The exit status of the cases below.
@@ -848,7 +604,7 @@ static int run_data_row_destroy_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_create_unit_tests() {
+static int run_dataset_create_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_create() -------------------\n");
   // The exit status of the cases below.
@@ -884,7 +640,7 @@ static int run_dataset_create_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_destroy_unit_tests() {
+static int run_dataset_destroy_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_destroy(x) -------------------\n");
   // The exit status of the cases below.
@@ -924,7 +680,7 @@ static int run_dataset_destroy_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the checks pass, otherwise EXIT_FAILURE.
  */
-static int check_append_row_rejects_null() {
+static int check_append_row_rejects_null(void) {
   // The exit status of the checks below.
   int exit_status = EXIT_SUCCESS;
   // A NULL dataset with a NULL row.
@@ -1058,7 +814,7 @@ static int check_dataset_after_second_append(struct dataset *data, struct data_r
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_append_row_unit_tests() {
+static int run_dataset_append_row_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_append_row(x, x) -------------------\n");
   // The exit status of the NULL cases below.
@@ -1108,668 +864,6 @@ static int run_dataset_append_row_unit_tests() {
   }
   // Destroy the dataset; it frees the rows.
   dataset_destroy(data);
-  printf("\n");
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Test data_entry_print_int().
- *
- * Each case prints an entry and checks the exact text: the value's decimal
- * text. A NULL entry and an entry with no value must write the function's
- * message and return.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
- */
-static int run_data_entry_print_int_unit_tests() {
-  // Show friendly message.
-  printf("------------------- data_entry_print_int(x) -------------------\n");
-  // The exit status of the cases below.
-  int exit_status = EXIT_SUCCESS;
-  // The values to print and the text expected from each, row by row.
-  const int case_values[] = {42, -7, 0};
-  const char *case_texts[] = {"42", "-7", "0"};
-  // Calculate the number of cases to test.
-  int num_cases = sizeof(case_values) / sizeof(case_values[0]);
-  for (int i = 0; i < num_cases; i++) {
-    // Create the entry over the value.
-    struct data_entry *entry = data_entry_create_int(case_values[i]);
-    if (entry == NULL) {
-      printf("[Failed] data_entry_print_int(%d): the entry could not be created.\n", case_values[i]);
-      exit_status = EXIT_FAILURE;
-      continue;
-    }
-    // Name the case for the messages.
-    char case_name[64];
-    snprintf(case_name, sizeof(case_name), "data_entry_print_int(%d)", case_values[i]);
-    // Capture what the print function writes and check the text.
-    char *printed_text = NULL;
-    if (capture_entry_print(&data_entry_print_int, entry, &printed_text) == EXIT_FAILURE) {
-      printf("[Failed] %s: the printed text could not be captured.\n", case_name);
-      exit_status = EXIT_FAILURE;
-    } else if (check_printed_text(case_name, printed_text, case_texts[i]) == EXIT_FAILURE) {
-      exit_status = EXIT_FAILURE;
-    }
-    // Destroy the entry.
-    data_entry_destroy(entry);
-  }
-  // A NULL entry: the function must write its message and return.
-  char *printed_text = NULL;
-  if (capture_entry_print(&data_entry_print_int, NULL, &printed_text) == EXIT_FAILURE) {
-    printf("[Failed] data_entry_print_int(NULL): the printed text could not be captured.\n");
-    exit_status = EXIT_FAILURE;
-  } else if (check_printed_text("data_entry_print_int(NULL)", printed_text, INVALID_ENTRY_MESSAGE) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // An entry with no value: the same message.
-  struct data_entry *empty_entry = data_entry_create(NULL);
-  if (empty_entry == NULL) {
-    printf("[Failed] data_entry_print_int(): the empty entry could not be created.\n");
-    exit_status = EXIT_FAILURE;
-  } else {
-    printed_text = NULL;
-    if (capture_entry_print(&data_entry_print_int, empty_entry, &printed_text) == EXIT_FAILURE) {
-      printf("[Failed] data_entry_print_int(empty): the printed text could not be captured.\n");
-      exit_status = EXIT_FAILURE;
-    } else if (check_printed_text("data_entry_print_int(empty)", printed_text, INVALID_ENTRY_MESSAGE) == EXIT_FAILURE) {
-      exit_status = EXIT_FAILURE;
-    }
-    // Destroy the entry; it holds no value to free.
-    data_entry_destroy(empty_entry);
-  }
-  printf("\n");
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Test data_entry_print_string().
- *
- * Each case prints an entry and checks the exact text: the string between
- * single quotes. A NULL entry and an entry with no value must write the
- * function's message and return.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
- */
-static int run_data_entry_print_string_unit_tests() {
-  // Show friendly message.
-  printf("------------------- data_entry_print_string(x) -------------------\n");
-  // The exit status of the cases below.
-  int exit_status = EXIT_SUCCESS;
-  // The strings to print and the text expected from each, row by row: a word,
-  // a longer text and the empty string.
-  const char *case_values[] = {"abc", "12 + 34", ""};
-  const char *case_texts[] = {"'abc'", "'12 + 34'", "''"};
-  // Calculate the number of cases to test.
-  int num_cases = sizeof(case_values) / sizeof(case_values[0]);
-  for (int i = 0; i < num_cases; i++) {
-    // Copy the string to the heap: the entry takes it over and frees it on
-    // destroy.
-    char *string_copy = strdup(case_values[i]);
-    if (string_copy == NULL) {
-      printf("[Failed] data_entry_print_string(\"%s\"): the test string could not be copied.\n", case_values[i]);
-      exit_status = EXIT_FAILURE;
-      continue;
-    }
-    // Create the entry over the string.
-    struct data_entry *entry = data_entry_create(string_copy);
-    if (entry == NULL) {
-      printf("[Failed] data_entry_print_string(\"%s\"): the entry could not be created.\n", case_values[i]);
-      free(string_copy);
-      exit_status = EXIT_FAILURE;
-      continue;
-    }
-    // Name the case for the messages.
-    char case_name[64];
-    snprintf(case_name, sizeof(case_name), "data_entry_print_string(\"%s\")", case_values[i]);
-    // Capture what the print function writes and check the text.
-    if (check_entry_print(&data_entry_print_string, entry, case_name, case_texts[i]) == EXIT_FAILURE) {
-      exit_status = EXIT_FAILURE;
-    }
-    // Destroy the entry; it frees the string.
-    data_entry_destroy(entry);
-  }
-  // A NULL entry: the function must write its message and return.
-  if (check_entry_print(&data_entry_print_string, NULL, "data_entry_print_string(NULL)", INVALID_ENTRY_MESSAGE) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // An entry with no value: the same message.
-  struct data_entry *empty_entry = data_entry_create(NULL);
-  if (empty_entry == NULL) {
-    printf("[Failed] data_entry_print_string(): the empty entry could not be created.\n");
-    exit_status = EXIT_FAILURE;
-  } else {
-    if (check_entry_print(&data_entry_print_string, empty_entry, "data_entry_print_string(empty)", INVALID_ENTRY_MESSAGE) == EXIT_FAILURE) {
-      exit_status = EXIT_FAILURE;
-    }
-    // Destroy the entry; it holds no value to free.
-    data_entry_destroy(empty_entry);
-  }
-  printf("\n");
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Capture the text vector_print() writes for the vector: the reference text
- * the data entry's print must match.
- *
- * @param struct vector *vector_value
- *   The vector to print.
- * @param char **vector_text
- *   On success, points to the captured text in a heap block; the caller frees
- *   it with free(). The helper sets it to NULL on failure.
- *
- * @return int
- *   Returns EXIT_SUCCESS on success, otherwise EXIT_FAILURE.
- */
-static int capture_vector_reference_text(struct vector *vector_value, char **vector_text) {
-  *vector_text = NULL;
-  // Capture the output vector_print() writes.
-  if (begin_stdout_capture() == EXIT_FAILURE) {
-    printf("[Failed] data_entry_print_vector(): standard output could not be captured.\n");
-    return EXIT_FAILURE;
-  }
-  // Print the vector: the reference text.
-  vector_print(vector_value);
-  // Restore the output and read the captured text.
-  if (end_stdout_capture(vector_text) == EXIT_FAILURE) {
-    printf("[Failed] data_entry_print_vector(): the reference text could not be read.\n");
-    return EXIT_FAILURE;
-  }
-  // Return success status.
-  return EXIT_SUCCESS;
-}
-
-/**
- * Check that the data entry's text matches the vector's text, and that the
- * text is not empty.
- *
- * @param char *entry_text
- *   The text data_entry_print_vector() wrote; this function does not free it.
- * @param char *vector_text
- *   The text vector_print() wrote; this function does not free it.
- *
- * @return int
- *   Returns EXIT_SUCCESS if the texts match, otherwise EXIT_FAILURE.
- */
-static int check_entry_print_matches_vector(char *entry_text, char *vector_text) {
-  // The entry must print exactly what the vector prints, and the vector always
-  // prints at least its brackets.
-  if (entry_text == NULL || vector_text == NULL) {
-    if (entry_text == NULL) {
-      printf("[Failed] data_entry_print_vector(): the captured text could not be read.\n");
-    }
-    return EXIT_FAILURE;
-  } else if (strcmp(entry_text, vector_text) != 0) {
-    printf("[Failed] data_entry_print_vector() failed: expected '%s', got '%s'.\n", vector_text, entry_text);
-    return EXIT_FAILURE;
-  } else if (entry_text[0] == '\0') {
-    printf("[Failed] data_entry_print_vector() failed: the captured text is empty.\n");
-    return EXIT_FAILURE;
-  }
-  printf("[Passed] data_entry_print_vector() prints what the vector prints: %s.\n", vector_text);
-  // Return success status.
-  return EXIT_SUCCESS;
-}
-
-/**
- * Check the data entry print's cases with no value to print: a NULL entry and
- * an entry with no value.
- *
- * Both must write the function's message and return.
- *
- * @return int
- *   Returns EXIT_SUCCESS if both cases pass, otherwise EXIT_FAILURE.
- */
-static int check_entry_print_vector_invalid_entries() {
-  // The exit status of the cases below.
-  int exit_status = EXIT_SUCCESS;
-  // A NULL entry: the function must write its message and return.
-  if (check_entry_print(&data_entry_print_vector, NULL, "data_entry_print_vector(NULL)", INVALID_ENTRY_MESSAGE) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // An entry with no value: the same message.
-  struct data_entry *empty_entry = data_entry_create(NULL);
-  if (empty_entry == NULL) {
-    printf("[Failed] data_entry_print_vector(): the empty entry could not be created.\n");
-    exit_status = EXIT_FAILURE;
-  } else {
-    if (check_entry_print(&data_entry_print_vector, empty_entry, "data_entry_print_vector(empty)", INVALID_ENTRY_MESSAGE) == EXIT_FAILURE) {
-      exit_status = EXIT_FAILURE;
-    }
-    // Destroy the entry; it holds no value to free.
-    data_entry_destroy(empty_entry);
-  }
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Test data_entry_print_vector().
- *
- * The case prints an entry that holds a vector and checks the exact text: it
- * must be the text vector_print() writes for the same vector. A NULL entry and
- * an entry with no value must write the function's message and return.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
- */
-static int run_data_entry_print_vector_unit_tests() {
-  // Show friendly message.
-  printf("------------------- data_entry_print_vector(x) -------------------\n");
-  // The exit status of the cases below.
-  int exit_status = EXIT_SUCCESS;
-  // Create the vector the entry will hold.
-  struct vector *vector_value = vector_create(3);
-  if (vector_value == NULL) {
-    printf("[Failed] data_entry_print_vector(): the test vector could not be created.\n");
-    printf("\n");
-    return EXIT_FAILURE;
-  }
-  // Set the vector's values, one per line.
-  double *first_set_value = vector_set(vector_value, 0, 1.0);
-  double *second_set_value = vector_set(vector_value, 1, 2.0);
-  double *third_set_value = vector_set(vector_value, 2, 3.0);
-  if (first_set_value == NULL || second_set_value == NULL || third_set_value == NULL) {
-    printf("[Failed] data_entry_print_vector(): the test vector could not be filled.\n");
-    vector_destroy(vector_value);
-    printf("\n");
-    return EXIT_FAILURE;
-  }
-  // Create the entry over the vector: the entry takes it over.
-  struct data_entry *entry = data_entry_create(vector_value);
-  if (entry == NULL) {
-    printf("[Failed] data_entry_print_vector(): the entry could not be created.\n");
-    vector_destroy(vector_value);
-    printf("\n");
-    return EXIT_FAILURE;
-  }
-  // Capture what the data entry prints.
-  char *entry_text = NULL;
-  if (capture_entry_print(&data_entry_print_vector, entry, &entry_text) == EXIT_FAILURE) {
-    printf("[Failed] data_entry_print_vector(): the printed text could not be captured.\n");
-    exit_status = EXIT_FAILURE;
-  }
-  // Capture what the vector itself prints: the reference text.
-  char *vector_text = NULL;
-  if (capture_vector_reference_text(vector_value, &vector_text) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // The entry must print exactly what the vector prints.
-  if (check_entry_print_matches_vector(entry_text, vector_text) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // Free the captured texts.
-  free(entry_text);
-  free(vector_text);
-  // Clean up: the vector needs its own destroy function, which frees its
-  // items; the data entry would free its block with free() only. Destroy the
-  // vector first, then clear the entry's pointer so the entry destroy does not
-  // free the vector block a second time.
-  vector_destroy(vector_value);
-  entry->data = NULL;
-  data_entry_destroy(entry);
-  // The cases with no value to print.
-  if (check_entry_print_vector_invalid_entries() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  printf("\n");
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that data_entries_print() prints three entries in order and separated.
- *
- * The collection holds the entries 1, 2 and 3; the print must be "1, 2, 3".
- *
- * @return int
- *   Returns EXIT_SUCCESS if the case passes, otherwise EXIT_FAILURE.
- */
-static int check_entries_print_three_entries() {
-  // The exit status of the case below.
-  int exit_status = EXIT_SUCCESS;
-  // The first case: three entries, printed in order and separated.
-  const int three_values[] = {1, 2, 3};
-  struct data_entries *entries = data_entries_create(3);
-  if (entries == NULL) {
-    printf("[Failed] data_entries_print(): the test collection could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  int entries_ok = 1;
-  for (int i = 0; i < 3; i++) {
-    entries->entries[i] = data_entry_create_int(three_values[i]);
-    if (entries->entries[i] == NULL) {
-      entries_ok = 0;
-    }
-  }
-  if (entries_ok == 0) {
-    printf("[Failed] data_entries_print(): the test entries could not be created.\n");
-    data_entries_destroy(entries);
-    return EXIT_FAILURE;
-  }
-  char *printed_text = NULL;
-  if (capture_entries_print(entries, &data_entry_print_int, &printed_text) == EXIT_FAILURE) {
-    printf("[Failed] data_entries_print(x, x): the printed text could not be captured.\n");
-    exit_status = EXIT_FAILURE;
-  } else if (check_printed_text("data_entries_print(x, x)", printed_text, "1, 2, 3") == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // Destroy the collection.
-  data_entries_destroy(entries);
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that data_entries_print() prints one entry with no separator.
- *
- * The collection holds the entry 7; the print must be "7".
- *
- * @return int
- *   Returns EXIT_SUCCESS if the case passes, otherwise EXIT_FAILURE.
- */
-static int check_entries_print_one_entry() {
-  // The exit status of the case below.
-  int exit_status = EXIT_SUCCESS;
-  // The second case: one entry, with no separator.
-  struct data_entries *entries = data_entries_create(1);
-  if (entries == NULL) {
-    printf("[Failed] data_entries_print(): the test collection could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  entries->entries[0] = data_entry_create_int(7);
-  if (entries->entries[0] == NULL) {
-    printf("[Failed] data_entries_print(): the test entry could not be created.\n");
-    data_entries_destroy(entries);
-    return EXIT_FAILURE;
-  }
-  char *printed_text = NULL;
-  if (capture_entries_print(entries, &data_entry_print_int, &printed_text) == EXIT_FAILURE) {
-    printf("[Failed] data_entries_print(one): the printed text could not be captured.\n");
-    exit_status = EXIT_FAILURE;
-  } else if (check_printed_text("data_entries_print(one)", printed_text, "7") == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // Destroy the collection.
-  data_entries_destroy(entries);
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that data_entries_print() skips a NULL slot in a collection.
- *
- * The collection holds the entries 1 and 3 with a NULL slot in the middle;
- * the print must be "1, 3".
- *
- * @return int
- *   Returns EXIT_SUCCESS if the case passes, otherwise EXIT_FAILURE.
- */
-static int check_entries_print_null_slot() {
-  // The exit status of the case below.
-  int exit_status = EXIT_SUCCESS;
-  // The third case: a NULL slot in the middle; the function skips it.
-  struct data_entries *entries = data_entries_create(3);
-  if (entries == NULL) {
-    printf("[Failed] data_entries_print(): the test collection could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  entries->entries[0] = data_entry_create_int(1);
-  entries->entries[2] = data_entry_create_int(3);
-  if (entries->entries[0] == NULL || entries->entries[2] == NULL) {
-    printf("[Failed] data_entries_print(): the test entries could not be created.\n");
-    data_entries_destroy(entries);
-    return EXIT_FAILURE;
-  }
-  char *printed_text = NULL;
-  if (capture_entries_print(entries, &data_entry_print_int, &printed_text) == EXIT_FAILURE) {
-    printf("[Failed] data_entries_print(hole): the printed text could not be captured.\n");
-    exit_status = EXIT_FAILURE;
-  } else if (check_printed_text("data_entries_print(hole)", printed_text, "1, 3") == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // Destroy the collection; it frees the entries and skips the NULL slot.
-  data_entries_destroy(entries);
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that data_entries_print() writes nothing for a NULL collection.
- *
- * @return int
- *   Returns EXIT_SUCCESS if the case passes, otherwise EXIT_FAILURE.
- */
-static int check_entries_print_null_collection() {
-  // A NULL collection: the function must write nothing and return.
-  char *printed_text = NULL;
-  if (capture_entries_print(NULL, &data_entry_print_int, &printed_text) == EXIT_FAILURE) {
-    printf("[Failed] data_entries_print(NULL, x): the printed text could not be captured.\n");
-    return EXIT_FAILURE;
-  }
-  if (check_printed_text("data_entries_print(NULL, x)", printed_text, "") == EXIT_FAILURE) {
-    return EXIT_FAILURE;
-  }
-  // Return success status.
-  return EXIT_SUCCESS;
-}
-
-/**
- * Check that data_entries_print() writes nothing for a NULL print function.
- *
- * @return int
- *   Returns EXIT_SUCCESS if the case passes, otherwise EXIT_FAILURE.
- */
-static int check_entries_print_null_print_function() {
-  // The exit status of the case below.
-  int exit_status = EXIT_SUCCESS;
-  // A NULL print function: the function must write nothing and return.
-  struct data_entries *entries = data_entries_create(1);
-  if (entries == NULL) {
-    printf("[Failed] data_entries_print(): the test collection could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  entries->entries[0] = data_entry_create_int(1);
-  if (entries->entries[0] == NULL) {
-    printf("[Failed] data_entries_print(): the test entry could not be created.\n");
-    data_entries_destroy(entries);
-    return EXIT_FAILURE;
-  }
-  char *printed_text = NULL;
-  if (capture_entries_print(entries, NULL, &printed_text) == EXIT_FAILURE) {
-    printf("[Failed] data_entries_print(x, NULL): the printed text could not be captured.\n");
-    exit_status = EXIT_FAILURE;
-  } else if (check_printed_text("data_entries_print(x, NULL)", printed_text, "") == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // Destroy the collection.
-  data_entries_destroy(entries);
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Test data_entries_print().
- *
- * Each case prints a collection and checks the exact text: the entries in
- * order, separated by a comma and a space, with no trailing separator. The
- * cases cover three entries, one entry, a NULL slot, a NULL collection and a
- * NULL print function.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
- */
-static int run_data_entries_print_unit_tests() {
-  // Show friendly message.
-  printf("------------------- data_entries_print(x, x) -------------------\n");
-  // The exit status of the cases below.
-  int exit_status = EXIT_SUCCESS;
-  if (check_entries_print_three_entries() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (check_entries_print_one_entry() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (check_entries_print_null_slot() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (check_entries_print_null_collection() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (check_entries_print_null_print_function() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  printf("\n");
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that dataset_print() prints a dataset with two rows.
- *
- * The dataset holds two rows, each with two inputs and one output; the print
- * must hold the separator lines, the row count and one line per row in the
- * documented format.
- *
- * @return int
- *   Returns EXIT_SUCCESS if the case passes, otherwise EXIT_FAILURE.
- */
-static int check_dataset_print_two_rows() {
-  // The exit status of the case below.
-  int exit_status = EXIT_SUCCESS;
-  const int first_inputs[] = {1, 2};
-  const int second_inputs[] = {4, 5};
-  // Create the dataset.
-  struct dataset *data = dataset_create();
-  if (data == NULL) {
-    printf("[Failed] dataset_print(): the test dataset could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  // The first test row.
-  struct data_row *first_row = create_test_row(first_inputs, 2, 3);
-  if (first_row == NULL || dataset_append_row(data, first_row) != 0) {
-    printf("[Failed] dataset_print(): the first test row could not be created.\n");
-    if (first_row != NULL) {
-      data_row_destroy(first_row);
-    }
-    dataset_destroy(data);
-    return EXIT_FAILURE;
-  }
-  // The second test row.
-  struct data_row *second_row = create_test_row(second_inputs, 2, 9);
-  if (second_row == NULL || dataset_append_row(data, second_row) != 0) {
-    printf("[Failed] dataset_print(): the second test row could not be created.\n");
-    if (second_row != NULL) {
-      data_row_destroy(second_row);
-    }
-    dataset_destroy(data);
-    return EXIT_FAILURE;
-  }
-  // Capture what dataset_print() writes and check the text.
-  char *printed_text = NULL;
-  if (capture_dataset_print(data, &data_entry_print_int, &printed_text) == EXIT_FAILURE) {
-    printf("[Failed] dataset_print(): the printed text could not be captured.\n");
-    exit_status = EXIT_FAILURE;
-  } else {
-    // The text the two-row dataset must print, in the documented format.
-    char expected_text[256];
-    snprintf(expected_text, sizeof(expected_text), "%s\nDataset: # rows 2.\nRow #1: Input [1, 2] - Output [3]\nRow #2: Input [4, 5] - Output [9]\n%s\n", PRINT_SEPARATOR, PRINT_SEPARATOR);
-    if (check_printed_text("dataset_print()", printed_text, expected_text) == EXIT_FAILURE) {
-      exit_status = EXIT_FAILURE;
-    }
-  }
-  // Destroy the dataset; it frees the rows.
-  dataset_destroy(data);
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that dataset_print() prints an empty dataset.
- *
- * The dataset holds no rows; the print must hold the separator lines and the
- * row count 0.
- *
- * @return int
- *   Returns EXIT_SUCCESS if the case passes, otherwise EXIT_FAILURE.
- */
-static int check_dataset_print_empty() {
-  // The exit status of the case below.
-  int exit_status = EXIT_SUCCESS;
-  // Create the dataset.
-  struct dataset *data = dataset_create();
-  if (data == NULL) {
-    printf("[Failed] dataset_print(): the empty test dataset could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  // Capture what dataset_print() writes and check the text.
-  char *printed_text = NULL;
-  if (capture_dataset_print(data, &data_entry_print_int, &printed_text) == EXIT_FAILURE) {
-    printf("[Failed] dataset_print(empty): the printed text could not be captured.\n");
-    exit_status = EXIT_FAILURE;
-  } else {
-    // The text the empty dataset must print.
-    char expected_text[128];
-    snprintf(expected_text, sizeof(expected_text), "%s\nDataset: # rows 0.\n%s\n", PRINT_SEPARATOR, PRINT_SEPARATOR);
-    if (check_printed_text("dataset_print(empty)", printed_text, expected_text) == EXIT_FAILURE) {
-      exit_status = EXIT_FAILURE;
-    }
-  }
-  // Destroy the dataset.
-  dataset_destroy(data);
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that dataset_print() writes its message for a NULL dataset.
- *
- * @return int
- *   Returns EXIT_SUCCESS if the case passes, otherwise EXIT_FAILURE.
- */
-static int check_dataset_print_null() {
-  // A NULL dataset: the function must write its message and return.
-  char *printed_text = NULL;
-  if (capture_dataset_print(NULL, &data_entry_print_int, &printed_text) == EXIT_FAILURE) {
-    printf("[Failed] dataset_print(NULL, x): the printed text could not be captured.\n");
-    return EXIT_FAILURE;
-  }
-  if (check_printed_text("dataset_print(NULL, x)", printed_text, NULL_DATASET_MESSAGE) == EXIT_FAILURE) {
-    return EXIT_FAILURE;
-  }
-  // Return success status.
-  return EXIT_SUCCESS;
-}
-
-/**
- * Test dataset_print().
- *
- * Each case prints a dataset and checks the exact text: the separator lines,
- * the row count, and one line per row in the documented format. The cases
- * cover a dataset with two rows, an empty dataset and a NULL dataset.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
- */
-static int run_dataset_print_unit_tests() {
-  // Show friendly message.
-  printf("------------------- dataset_print(x, x) -------------------\n");
-  // The exit status of the cases below.
-  int exit_status = EXIT_SUCCESS;
-  if (check_dataset_print_two_rows() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (check_dataset_print_empty() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (check_dataset_print_null() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
   printf("\n");
   // Return exit status.
   return exit_status;
@@ -1832,7 +926,7 @@ static int check_encoded_dataset_row(struct data_row *encoded_row) {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_encode_unit_tests() {
+static int run_dataset_encode_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_encode(x, x, x, x) -------------------\n");
   // The exit status of the cases below.
@@ -1947,7 +1041,7 @@ static int check_int_encoded_dataset_row(struct data_row *encoded_row) {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_int_encode_unit_tests() {
+static int run_dataset_int_encode_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_int_encode(x, x, x) -------------------\n");
   // The exit status of the cases below.
@@ -2062,7 +1156,7 @@ static int check_string_encoded_dataset_row(struct data_row *encoded_row) {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_string_encode_unit_tests() {
+static int run_dataset_string_encode_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_string_encode(x) -------------------\n");
   // The exit status of the cases below.
@@ -2257,7 +1351,7 @@ static int check_one_hot_encoded_output(struct data_row *encoded_row) {
  * @return int
  *   Returns EXIT_SUCCESS if the check passes, otherwise EXIT_FAILURE.
  */
-static int check_one_hot_out_of_range_value() {
+static int check_one_hot_out_of_range_value(void) {
   // The exit status of the case below.
   int exit_status = EXIT_SUCCESS;
   // A value outside the tokens: the encode must return NULL.
@@ -2292,7 +1386,7 @@ static int check_one_hot_out_of_range_value() {
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_one_hot_encode_unit_tests() {
+static int run_dataset_one_hot_encode_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_one_hot_encode(x, x) -------------------\n");
   // The exit status of the cases below.
@@ -2362,7 +1456,7 @@ static int run_dataset_one_hot_encode_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entry_unit_tests() {
+static int run_data_entry_unit_tests(void) {
   // The exit status of the tests below.
   int exit_status = EXIT_SUCCESS;
   // Test the data entry functions.
@@ -2385,7 +1479,7 @@ static int run_data_entry_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
  */
-static int run_data_entries_unit_tests() {
+static int run_data_entries_unit_tests(void) {
   // The exit status of the tests below.
   int exit_status = EXIT_SUCCESS;
   // Test the data entries functions.
@@ -2405,7 +1499,7 @@ static int run_data_entries_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
  */
-static int run_data_row_unit_tests() {
+static int run_data_row_unit_tests(void) {
   // The exit status of the tests below.
   int exit_status = EXIT_SUCCESS;
   // Test the data row functions.
@@ -2426,7 +1520,7 @@ static int run_data_row_unit_tests() {
  * @return int
  *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
  */
-static int run_dataset_operations_unit_tests() {
+static int run_dataset_operations_unit_tests(void) {
   // The exit status of the tests below.
   int exit_status = EXIT_SUCCESS;
   // Test the dataset functions.
@@ -2444,41 +1538,12 @@ static int run_dataset_operations_unit_tests() {
 }
 
 /**
- * Run the unit tests of the print functions.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
- */
-static int run_print_unit_tests() {
-  // The exit status of the tests below.
-  int exit_status = EXIT_SUCCESS;
-  // Test the print functions.
-  if (run_data_entry_print_int_unit_tests() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (run_data_entry_print_string_unit_tests() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (run_data_entry_print_vector_unit_tests() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (run_data_entries_print_unit_tests() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (run_dataset_print_unit_tests() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // Return exit status.
-  return exit_status;
-}
-
-/**
  * Run the unit tests of the encoding functions.
  *
  * @return int
  *   Returns EXIT_SUCCESS if all the tests pass, otherwise EXIT_FAILURE.
  */
-static int run_encoding_unit_tests() {
+static int run_encoding_unit_tests(void) {
   // The exit status of the tests below.
   int exit_status = EXIT_SUCCESS;
   // Test the encoding functions.
@@ -2501,7 +1566,7 @@ static int run_encoding_unit_tests() {
 /**
  * {@inheritdoc}
  */
-int run_dataset_unit_tests() {
+int run_dataset_unit_tests(void) {
   // Show friendly message.
   printf("=================== dataset unit tests ===================\n");
   // The exit status of the tests below.
@@ -2516,9 +1581,6 @@ int run_dataset_unit_tests() {
     exit_status = EXIT_FAILURE;
   }
   if (run_dataset_operations_unit_tests() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (run_print_unit_tests() == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
   if (run_encoding_unit_tests() == EXIT_FAILURE) {

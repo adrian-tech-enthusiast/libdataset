@@ -46,7 +46,7 @@ BUILD_PATH="$PROJECT_PATH/build/analyzer/build";   # Build directory for the app
 BIN_PATH="$PROJECT_PATH/build/analyzer/bin";       # Output directory for the app.
 APP_NAME="$BASE_NAME.app";                         # Name of the test app.
 MATRIXMATH_TAG='v2.0.0';   # Pinned tag of libmatrixmath (same pin as install_from_remote.sh).
-LIBSTR_TAG='v2.0.0';   # Pinned tag of libstr (same pin as install_from_remote.sh).
+LIBSTR_TAG='v2.1.0';   # Pinned tag of libstr (same pin as install_from_remote.sh).
 
 # Clean the previous dependency sources and build outputs.
 clean_directory "$DEPS_PATH";
@@ -60,14 +60,16 @@ build_dependency_library 'libstr' "$LIBSTR_TAG" "$DEPS_PATH/libstr" "$PREFIX_PAT
 # Search paths for library and test code.
 TEST_CODE_SEARCH_PATHS="$PROJECT_PATH/include $PROJECT_PATH/src $PROJECT_PATH/tests";
 
-# Get the list of code files to compile.
-app_files_to_compile=$(get_files_to_compile "$TEST_CODE_SEARCH_PATHS");
+# Get the list of code files to compile; it leaves out the print program, which
+# has its own main() and is a test program, not library code, so the analyzer
+# job does not build it. The library sources stay covered through the test app.
+app_files_to_compile=$(get_files_to_compile "$TEST_CODE_SEARCH_PATHS" print_main.c);
 
 # Compile the test app with the static analyzer; -Werror turns every analyzer
 # report into an error, so the job fails when there is one. Go to the build path
 # first, so the -save-temps files stay inside it.
 cd "$BUILD_PATH" || exit;
-gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_FLAGS -fanalyzer -I"$PREFIX_PATH/include" -o "$BIN_PATH/$APP_NAME" $app_files_to_compile -L"$PREFIX_PATH/lib" -lmatrixmath -lstr;
+gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors -std=c11 $FAMILY_FLAGS -fanalyzer -I"$PREFIX_PATH/include" -o "$BIN_PATH/$APP_NAME" $app_files_to_compile -L"$PREFIX_PATH/lib" -lmatrixmath -lstr;
 if [ $? -ne 0 ]; then
   echo "Analyze Failed! The static analyzer reported errors (or the build did).";
   exit 1;

@@ -191,7 +191,7 @@ void data_entries_print(struct data_entries *entries, void (*print_entry)(struct
 /**
  * {@inheritdoc}
  */
-struct data_row *data_row_create() {
+struct data_row *data_row_create(void) {
   // Calculate the size of the data row structure.
   size_t size = sizeof(struct data_row);
   // Allocate memory for the data_row structure.
@@ -235,7 +235,7 @@ void data_row_destroy(struct data_row *row) {
 /**
  * {@inheritdoc}
  */
-struct dataset *dataset_create() {
+struct dataset *dataset_create(void) {
   // Calculate the size of the dataset structure.
   size_t size = sizeof(struct dataset);
   // Allocate memory for the dataset structure.

@@ -26,6 +26,8 @@
 # - get_files_to_compile: Retrieves a list of header and source files to compile.
 # - clean_directory: Cleans up a specified directory.
 # - build_app: Builds the main application executable.
+# - build_print_app: Builds the print test app, the library's second test program.
+# - compare_print_output: Runs the print app and compares its output with the expected file.
 # - create_libraries: Creates shared and static libraries from source files.
 # - build_dependency_library: Builds a dependency from its source at a pinned tag into a local prefix, without sudo.
 # - install_library_from_local: Installs shared libraries and header files locally from local source code.
@@ -43,22 +45,31 @@ FAMILY_FLAGS='-Wextra -Werror=return-mismatch -Werror=int-conversion -Werror=imp
 #
 # Arguments:
 #   $1 - Space-separated list of directories to search for code files.
+#   $2 - Optional name of a source file to leave out of the list; the print
+#        program has its own main(), so the unit-test app skips it.
 #
 # Outputs:
 #   Space-separated list of .h and .c files found in the specified directories.
 #
 # Usage:
 #   files_to_compile=$(get_files_to_compile "$SEARCH_PATHS");
+#   files_to_compile=$(get_files_to_compile "$SEARCH_PATHS" print_main.c);
 get_files_to_compile() {
   # Get the arguments.
   local code_search_paths=$1;
+  local exclude_file=$2;
   local header_files=""
   local source_files=""
+  # Build the source-file exclusion, only when a file name is given.
+  local source_exclude="";
+  if [ -n "$exclude_file" ]; then
+    source_exclude="! -name $exclude_file";
+  fi;
   # Search headers and source files.
   for dir in $code_search_paths; do
     if [ -d "$dir" ]; then
       header_files="$header_files $(find $dir -maxdepth 3 -type f -name "*.h" ! -path '*/\.*' | sort)"
-      source_files="$source_files $(find $dir -maxdepth 3 -type f -name "*.c" ! -path '*/\.*' | sort)"
+      source_files="$source_files $(find $dir -maxdepth 3 -type f -name "*.c" ! -path '*/\.*' $source_exclude | sort)"
     fi
   done
   # Return the list of files to compile using 'xargs' to clean up the output and remove any extra spaces.
@@ -105,7 +116,7 @@ build_app() {
   cd "$build_path" || exit;
 
   # Compile the given files.
-  gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_FLAGS -o "$app_name" $files_to_compile $dependencies;
+  gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors -std=c11 $FAMILY_FLAGS -o "$app_name" $files_to_compile $dependencies;
   if [ $? -ne 0 ]; then
     echo "Compile Failed!";
     exit 1;
@@ -122,6 +133,105 @@ build_app() {
 
   # Go back to where we were before.
   cd "$current_path" || exit;
+}
+
+# Function to build the print test app.
+#
+# The print app is the library's second test program: it prints the output of
+# the print functions to standard output, and the build compares that output
+# with the expected file. This function compiles the print program and the
+# library source it prints, with the flags the unit-test app uses, and writes
+# the binary straight into the output directory.
+#
+# Arguments:
+#   $1 - Space-separated list of files to compile (the print program and the
+#        library source).
+#   $2 - Build directory; the -save-temps files stay inside it.
+#   $3 - Output directory for the app binary.
+#   $4 - Name of the app binary.
+#   $5 - Local prefix of the dependency libraries and headers; empty when the
+#        dependencies are installed system-wide.
+#   $6 - Extra compiler flags (e.g. the sanitizer flags); may be empty.
+#
+# Usage:
+#   build_print_app "$print_files" "$BUILD_PATH" "$BIN_PATH" "$PRINT_APP_NAME" "" "";
+build_print_app() {
+  # Get arguments.
+  local files_to_compile=$1;
+  local build_path=$2;
+  local bin_path=$3;
+  local app_name=$4;
+  local prefix_path=$5;
+  local extra_flags=$6;
+  local current_path=$(pwd);
+  # The dependency search flags, only when a prefix is given.
+  local include_flag="";
+  local library_flag="";
+  if [ -n "$prefix_path" ]; then
+    include_flag="-I$prefix_path/include";
+    library_flag="-L$prefix_path/lib";
+  fi;
+  # Go to the build path, so the -save-temps files stay inside it.
+  cd "$build_path" || exit;
+  # Compile the print app with the flags the unit-test app uses; the binary and
+  # the -save-temps files land in the build path.
+  gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors -std=c11 $FAMILY_FLAGS $extra_flags $include_flag -o "$app_name" $files_to_compile $library_flag -lmatrixmath -lstr;
+  if [ $? -ne 0 ]; then
+    echo "Compile Failed! The print app did not compile.";
+    exit 1;
+  fi;
+  # Add executable permissions to the print app.
+  local app_file="$build_path/$app_name";
+  if [ -f "$app_file" ]; then
+    chmod +x "$app_file";
+  fi;
+  # Move the print app to the output directory.
+  mv "$app_name" "$bin_path" || exit;
+  # Go back to where we were before.
+  cd "$current_path" || exit;
+}
+
+# Function to run the print app and compare its output with the expected file.
+#
+# The function runs the print app, captures its standard output in a file, and
+# compares that file with the expected output; any difference, or a non-zero
+# exit, fails the check. When Valgrind flags are given, the app runs under
+# Valgrind, so the check also covers the print code's memory behaviour.
+#
+# Arguments:
+#   $1 - Path to the print app binary.
+#   $2 - Path of the file the app's standard output goes to.
+#   $3 - Valgrind flags; empty to run the app directly.
+#
+# Usage:
+#   compare_print_output "$BIN_PATH/$PRINT_APP_NAME" "$PRINT_OUTPUT_PATH" "";
+compare_print_output() {
+  # Get arguments.
+  local app_file=$1;
+  local output_file=$2;
+  local valgrind_flags=$3;
+  local expected_file="$PROJECT_PATH/tests/expected/print.txt";
+  local run_status=0;
+  # Run the print app, under Valgrind when flags are given, and capture its
+  # standard output.
+  if [ -n "$valgrind_flags" ]; then
+    valgrind $valgrind_flags "$app_file" > "$output_file";
+    run_status=$?;
+  else
+    "$app_file" > "$output_file";
+    run_status=$?;
+  fi;
+  # The app must exit successfully.
+  if [ $run_status -ne 0 ]; then
+    echo "The print app failed!";
+    exit 1;
+  fi;
+  # Compare the captured output with the expected output.
+  cmp "$output_file" "$expected_file";
+  if [ $? -ne 0 ]; then
+    echo "The print app output does not match the expected output.";
+    exit 1;
+  fi;
 }
 
 # Function to create shared and static libraries.
@@ -153,7 +263,7 @@ create_libraries() {
   cd "$build_path" || exit;
 
   # Build the objects for the library.
-  gcc -O3 -shared -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_FLAGS $files_to_compile $dependencies;
+  gcc -O3 -shared -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors -std=c11 $FAMILY_FLAGS $files_to_compile $dependencies;
   if [ $? -ne 0 ]; then
     echo "Compile Failed!";
     exit 1;
@@ -197,7 +307,7 @@ create_libraries() {
 #   $5 - Extra compiler flags (e.g. the sanitizer flags); may be empty.
 #
 # Usage:
-#   build_dependency_library "libstr" "v2.0.0" "$DEPS_PATH/libstr" "$PREFIX_PATH" "";
+#   build_dependency_library "libstr" "v2.1.0" "$DEPS_PATH/libstr" "$PREFIX_PATH" "";
 build_dependency_library() {
   # Get arguments.
   local repo_name=$1;

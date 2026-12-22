@@ -191,7 +191,7 @@ void data_entries_destroy(struct data_entries *entries);
  * @return struct data_row*
  *   A pointer to the newly created data row, or NULL on failure.
  */
-struct data_row *data_row_create();
+struct data_row *data_row_create(void);
 
 /**
  * Destroys a data row, freeing all allocated memory.
@@ -207,7 +207,7 @@ void data_row_destroy(struct data_row *row);
  * @return struct dataset*
  *   A pointer to the newly created dataset, or NULL on failure.
  */
-struct dataset *dataset_create();
+struct dataset *dataset_create(void);
 
 /**
  * Destroys a dataset, freeing all allocated memory.
