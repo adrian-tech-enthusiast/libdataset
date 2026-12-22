@@ -79,7 +79,7 @@ This program builds a dataset of two additions, encodes it as text, as numbers a
 #include <stdlib.h>
 #include <string.h>
 
-#include "dataset.h"
+#include <dataset.h>
 
 /**
  * Append the row of one addition: two inputs, and their sum as the output.
