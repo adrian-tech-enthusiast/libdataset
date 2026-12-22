@@ -19,26 +19,20 @@ void *__wrap_malloc(size_t size);
 static int call_count = 0;
 static int fail_call_number = 0;
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void malloc_wrapper_reset(void) {
   // Forget every call seen so far, and fail no call.
   call_count = 0;
   fail_call_number = 0;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void malloc_wrapper_fail_call_number(int call_number) {
   // Fail this call number from now on, and only until the next reset.
   fail_call_number = call_number;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int malloc_wrapper_call_count(void) {
   // Return the number of calls seen since the last reset.
   return call_count;
