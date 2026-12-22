@@ -628,6 +628,9 @@ static struct data_entries *data_entries_encode(struct data_entries *raw_entries
     entries_collection[i] = encode_entry(raw_entries->entries[i], tokens, tokens_size);
     if (entries_collection[i] == NULL) {
       failed = 1;
+    } else if (entries_collection[i]->size > INT_MAX - encoded_entries_size) {
+      // Each part fits an int, but their total would not.
+      failed = 1;
     } else {
       encoded_entries_size += entries_collection[i]->size;
     }
