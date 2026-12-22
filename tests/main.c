@@ -16,6 +16,9 @@
  *   Returns 0 on successful execution, or a non-zero value if an error occurs.
  */
 int main(int argc, char const *argv[]) {
+  // The test app takes no arguments.
+  (void)argc;
+  (void)argv;
   // Run the unit tests first, so a failed test shows before the demo's output.
   if (run_dataset_unit_tests() == EXIT_FAILURE) {
     // Unit tests failed.
@@ -45,7 +48,7 @@ int main(int argc, char const *argv[]) {
   dataset_print(string_dataset, &data_entry_print_string);
   // Define the list of supported tokens to prepare the array for one hot encoding..
   char tokens[] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', ' ', '\0'};
-  int tokens_size = strlen(tokens);
+  int tokens_size = (int)strlen(tokens);
   struct dataset *int_encoded_dataset = dataset_int_encode(string_dataset, tokens, tokens_size);
   // Check the integer encoded dataset.
   if (int_encoded_dataset == NULL) {

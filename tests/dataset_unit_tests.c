@@ -1595,7 +1595,7 @@ static int run_dataset_int_encode_unit_tests() {
   }
   // The token set the strings encode with.
   char tokens[] = "0123456789";
-  int tokens_size = strlen(tokens);
+  int tokens_size = (int)strlen(tokens);
   // The string dataset: "012" and "9" as inputs, "5" as output.
   const char *string_inputs[] = {"012", "9"};
   struct dataset *string_dataset = create_test_string_dataset(string_inputs, 2, "5");
