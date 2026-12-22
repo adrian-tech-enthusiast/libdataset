@@ -73,103 +73,102 @@ First, confirm the latest version available on the [releases page](https://githu
 
 ### 📝 Example Usage
 
-Here's a basic example demonstrating how to use Lib Dataset to create and manipulate a dataset:
+This program builds a dataset of two additions, encodes it as text, as numbers and as one-hot vectors, and prints each step:
 
 ```c
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "dataset.h"
 
 /**
- * Function to generate a dataset with random data.
- *
- * This function creates a dataset with rows containing random integer values
- * and their sums. Each row's input consists of random integers, and the output
- * is the sum of these integers.
- *
- * @param int count
- *   The number of additions (rows) to generate.
- *
- * @param int min
- *   The minimum value for the random integers.
- *
- * @param int max
- *   The maximum value for the random integers.
- *
- * @return struct dataset*
- *   A pointer to the generated `dataset` structure, otherwise NULL.
- */
-struct dataset *random_generate_additions(int count, int min, int max) {
-  // Allocate memory for a new dataset structure.
-  struct dataset *data = dataset_create();
-  if (data == NULL) {
-    // Return NULL if dataset creation fails.
-    return NULL;
-  }
-  // Seed the random number generator using the current time for randomness.
-  srand(time(NULL));
-  // Create rows with random integer values and their sums.
-  for (int i = 0; i < count; i++) {
-    // Generate a new data row with two random input integers and their sum as output.
-    struct data_row *row = random_generate_addition_row(min, max);
-    // Append the generated row to the dataset.
-    if (row == NULL || dataset_append_row(data, row) != 0) {
-      // If row creation fails, clean up by destroying the dataset and return NULL.
-      dataset_destroy(data);
-      return NULL;
-    }
-  }
-  // Return the populated dataset containing the generated rows.
-  return data;
-}
-
-/**
- * Main function to control the flow of the program.
- *
- * @param int argc
- *   The number of command-line arguments.
- * @param char const *argv[]
- *   Array of command-line argument strings.
+ * Append the row of one addition: two inputs, and their sum as the output.
  *
  * @return int
- *   Returns 0 on successful execution, or a non-zero value if an error occurs.
+ *   0 on success, otherwise 1.
  */
-int main(int argc, char const *argv[]) {
-  // Generate a dataset with random additions.
-  int count = 10;
-  int min = 10;
-  int max = 40;
-  struct dataset *int_dataset = random_generate_additions(count, min, max);
-  // Print the integer dataset.
-  dataset_print(int_dataset, &data_entry_print_int);
-  // Convert the integer dataset to a string dataset.
-  struct dataset *string_dataset = dataset_string_encode(int_dataset);
-  // Print the string dataset.
-  dataset_print(string_dataset, &data_entry_print_string);
-  // Define the list of supported tokens to prepare the array for one hot encoding..
-  char tokens[] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', ' ', '\0'};
-  int tokens_size = strlen(tokens);
-  struct dataset *int_encoded_dataset = dataset_int_encode(string_dataset, tokens, tokens_size);
-  // Print the integer encoded dataset.
-  dataset_print(int_encoded_dataset, &data_entry_print_int);
-  // One hot encode
-  struct dataset *one_hot_encoded_dataset = dataset_one_hot_encode(int_encoded_dataset, tokens_size);
-  // Print the One hot encoded dataset.
-  dataset_print(one_hot_encoded_dataset, &data_entry_print_vector);
-  // Clean up memory.
-  dataset_destroy(int_dataset);
-  dataset_destroy(string_dataset);
-  dataset_destroy(int_encoded_dataset);
-  dataset_destroy(one_hot_encoded_dataset);
-  int_dataset = NULL;
-  string_dataset = NULL;
-  int_encoded_dataset = NULL;
-  one_hot_encoded_dataset = NULL;
-  // Return success status.
-  return EXIT_SUCCESS;
+static int append_addition(struct dataset *additions, int a, int b) {
+  struct data_row *row = data_row_create();
+  if (row == NULL) {
+    return 1;
+  }
+  row->inputs = data_entries_create(2);
+  row->outputs = data_entries_create(1);
+  if ((row->inputs == NULL) || (row->outputs == NULL)) {
+    data_row_destroy(row);
+    return 1;
+  }
+  row->inputs->entries[0] = data_entry_create_int(a);
+  row->inputs->entries[1] = data_entry_create_int(b);
+  row->outputs->entries[0] = data_entry_create_int(a + b);
+  if ((row->inputs->entries[0] == NULL) || (row->inputs->entries[1] == NULL) || (row->outputs->entries[0] == NULL)) {
+    data_row_destroy(row);
+    return 1;
+  }
+  // The dataset takes the row: dataset_destroy() frees it.
+  if (dataset_append_row(additions, row) != 0) {
+    data_row_destroy(row);
+    return 1;
+  }
+  return 0;
 }
+
+int main(void) {
+  // Two additions: 12 + 30 and 7 + 5.
+  struct dataset *additions = dataset_create();
+  if (additions == NULL) {
+    return EXIT_FAILURE;
+  }
+  if ((append_addition(additions, 12, 30) != 0) || (append_addition(additions, 7, 5) != 0)) {
+    dataset_destroy(additions);
+    return EXIT_FAILURE;
+  }
+
+  // The characters to encode. A character's place in this list is its number.
+  char tokens[] = "0123456789";
+  int tokens_size = (int)strlen(tokens);
+
+  // Each step makes a new dataset. A step whose input is NULL returns NULL,
+  // so checking the last one is enough.
+  struct dataset *texts = dataset_string_encode(additions);
+  struct dataset *numbers = dataset_int_encode(texts, tokens, tokens_size);
+  struct dataset *vectors = dataset_one_hot_encode(numbers, tokens_size);
+  int exit_code = EXIT_FAILURE;
+  if (vectors != NULL) {
+    dataset_print(additions, data_entry_print_int);
+    dataset_print(texts, data_entry_print_string);
+    dataset_print(numbers, data_entry_print_int);
+    dataset_print(vectors, data_entry_print_vector);
+    exit_code = EXIT_SUCCESS;
+  }
+
+  // Each dataset is the caller's to free; NULL is allowed.
+  dataset_destroy(vectors);
+  dataset_destroy(numbers);
+  dataset_destroy(texts);
+  dataset_destroy(additions);
+  return exit_code;
+}
+```
+
+It prints these datasets, and then the one-hot vectors:
+
+```
+-----------------------------------------------
+Dataset: # rows 2.
+Row #1: Input [12, 30] - Output [42]
+Row #2: Input [7, 5] - Output [12]
+-----------------------------------------------
+-----------------------------------------------
+Dataset: # rows 2.
+Row #1: Input ['12', '30'] - Output ['42']
+Row #2: Input ['7', '5'] - Output ['12']
+-----------------------------------------------
+-----------------------------------------------
+Dataset: # rows 2.
+Row #1: Input [1, 2, 3, 0] - Output [4, 2]
+Row #2: Input [7, 5] - Output [1, 2]
+-----------------------------------------------
 ```
 
 ### 🤝 Contributions
