@@ -5,10 +5,11 @@
  * Reset the call counter and disarm the failed call.
  *
  * The wrapper (tests/malloc_wrapper.c) counts every malloc call of the test
- * app since the last reset and fails one of them on request, so a test can run
- * an allocation failure path of a function. It exists only in a build that
- * defines LIBDATASET_TEST_MALLOC_WRAPPER and links the test app with
- * -Wl,--wrap=malloc; every other build compiles the wrapper away.
+ * app since the last reset, so a test can check that a function allocates
+ * nothing before it refuses its input. It can also fail one of them, so a test
+ * can run a function's failure paths. It exists only in a build that defines
+ * LIBDATASET_TEST_MALLOC_WRAPPER and links the test app with -Wl,--wrap=malloc;
+ * every other build compiles the wrapper away.
  */
 void malloc_wrapper_reset(void);
 

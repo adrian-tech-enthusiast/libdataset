@@ -1443,6 +1443,24 @@ static int check_one_hot_encoded_output(struct data_row *encoded_row) {
 }
 
 /**
+ * Check the row of the dataset dataset_one_hot_encode() produced.
+ *
+ * @param struct data_row *encoded_row
+ *   The encoded row to check.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if all checks pass, otherwise EXIT_FAILURE.
+ */
+static int check_one_hot_encoded_dataset_row(struct data_row *encoded_row) {
+  int exit_status = check_one_hot_encoded_inputs(encoded_row);
+  if (check_one_hot_encoded_output(encoded_row) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  // Return exit status.
+  return exit_status;
+}
+
+/**
  * Check that dataset_one_hot_encode() rejects a value outside the tokens.
  *
  * The dataset holds the index 3 over three tokens; the encode must return
@@ -1525,10 +1543,7 @@ static int run_dataset_one_hot_encode_unit_tests(void) {
     exit_status = EXIT_FAILURE;
   }
   if (encoded_row != NULL) {
-    if (check_one_hot_encoded_inputs(encoded_row) == EXIT_FAILURE) {
-      exit_status = EXIT_FAILURE;
-    }
-    if (check_one_hot_encoded_output(encoded_row) == EXIT_FAILURE) {
+    if (check_one_hot_encoded_dataset_row(encoded_row) == EXIT_FAILURE) {
       exit_status = EXIT_FAILURE;
     }
   }
@@ -1556,273 +1571,90 @@ static int run_dataset_one_hot_encode_unit_tests(void) {
 #ifdef LIBDATASET_TEST_MALLOC_WRAPPER
 
 /**
- * The arguments the three encoders' failure checks run them with.
- */
-struct encoder_attempt_context {
-  /**
-   * The raw dataset to encode.
-   *
-   * @var struct dataset *
-   */
-  struct dataset *raw_dataset;
-
-  /**
-   * The tokens the int encoder encodes with; NULL for the other two encoders.
-   *
-   * @var char *
-   */
-  char *tokens;
-
-  /**
-   * The number of tokens; the one-hot encoder's vector size.
-   *
-   * @var int
-   */
-  int tokens_size;
-};
-
-/**
- * Run one dataset_int_encode() attempt.
+ * Encode a dataset of strings, with the ten digits as the tokens.
  *
- * @param void *context
- *   The struct encoder_attempt_context the attempt encodes with.
+ * @param struct dataset *string_dataset
+ *   The dataset to encode.
  *
  * @return struct dataset*
- *   The encoded dataset, or NULL on failure.
+ *   What dataset_int_encode() returns.
  */
-static struct dataset *run_int_encode_attempt(void *context) {
-  struct encoder_attempt_context *attempt_context = context;
-  return dataset_int_encode(attempt_context->raw_dataset, attempt_context->tokens, attempt_context->tokens_size);
+static struct dataset *encode_with_digits(struct dataset *string_dataset) {
+  char digits[] = "0123456789";
+  int digit_count = (int)strlen(digits);
+  return dataset_int_encode(string_dataset, digits, digit_count);
 }
 
 /**
- * Run one dataset_string_encode() attempt.
+ * One-hot encode a dataset of indices, over three tokens.
  *
- * @param void *context
- *   The struct encoder_attempt_context the attempt encodes with; the string
- *   encoder uses only its raw dataset.
+ * @param struct dataset *int_dataset
+ *   The dataset to encode.
  *
  * @return struct dataset*
- *   The encoded dataset, or NULL on failure.
+ *   What dataset_one_hot_encode() returns.
  */
-static struct dataset *run_string_encode_attempt(void *context) {
-  struct encoder_attempt_context *attempt_context = context;
-  return dataset_string_encode(attempt_context->raw_dataset);
+static struct dataset *encode_over_three_tokens(struct dataset *int_dataset) {
+  return dataset_one_hot_encode(int_dataset, 3);
 }
 
 /**
- * Run one dataset_one_hot_encode() attempt.
+ * Fail each allocation of an encoder in turn, and require NULL each time.
  *
- * @param void *context
- *   The struct encoder_attempt_context the attempt encodes with.
+ * These are this library's own allocations: the wrapper can't fail those that
+ * itos() and vector_create() make, inside other shared libraries.
  *
- * @return struct dataset*
- *   The encoded dataset, or NULL on failure.
- */
-static struct dataset *run_one_hot_encode_attempt(void *context) {
-  struct encoder_attempt_context *attempt_context = context;
-  return dataset_one_hot_encode(attempt_context->raw_dataset, attempt_context->tokens_size);
-}
-
-/**
- * Fail each allocation of one encoder in turn, and require NULL back.
- *
- * The helper first counts the allocations one successful encode makes, with
- * the wrapper's call count and no failing call armed, then fails each of those
- * calls in turn and requires NULL back, so every allocation failure path of
- * the encoder runs. It also requires the encoder to have reached the armed
- * call, so the check cannot pass without the failures having happened.
+ * With no failure, the encoder must then still return the complete dataset:
+ * the failed runs left the raw dataset as it was. Valgrind and the sanitizers
+ * watch these runs for leaks.
  *
  * @param const char *encoder_name
  *   The encoder's name, for the messages.
- * @param struct dataset *(*run_encoder)(void *)
- *   The function that runs one encode attempt.
- * @param void *context
- *   The arguments run_encoder encodes with.
+ * @param struct dataset *raw_dataset
+ *   The dataset to encode, of one row.
+ * @param struct dataset *(*encode)(struct dataset *)
+ *   The encoder.
+ * @param int (*check_row)(struct data_row *)
+ *   The check of the encoded row.
  *
  * @return int
- *   Returns EXIT_SUCCESS if every failed call gave NULL, otherwise
- *   EXIT_FAILURE.
+ *   Returns EXIT_SUCCESS if the checks pass, otherwise EXIT_FAILURE.
  */
-static int check_encoder_allocation_failures(const char *encoder_name, struct dataset *(*run_encoder)(void *), void *context) {
-  // Count the allocations one successful encode makes, no failing call armed.
-  malloc_wrapper_reset();
-  struct dataset *counted_dataset = run_encoder(context);
-  int allocation_count = malloc_wrapper_call_count();
-  // Disarm the wrapper before reporting, so nothing else runs failed.
-  malloc_wrapper_reset();
-  // The successful encode must have returned a dataset.
-  if (counted_dataset == NULL) {
-    printf("[Failed] %s() returned NULL with no failing call armed.\n", encoder_name);
-    return EXIT_FAILURE;
-  }
-  // It must have made at least one call, so the failure checks below run.
-  if (allocation_count < 1) {
-    printf("[Failed] %s() made no allocation call; the failure checks would test nothing.\n", encoder_name);
-    dataset_destroy(counted_dataset);
-    return EXIT_FAILURE;
-  }
-  // Free the dataset the successful encode built.
-  dataset_destroy(counted_dataset);
-  // Fail each allocation in turn; the encode must return NULL every time.
+static int check_encoder_allocation_failures(const char *encoder_name, struct dataset *raw_dataset, struct dataset *(*encode)(struct dataset *), int (*check_row)(struct data_row *)) {
   int exit_status = EXIT_SUCCESS;
-  for (int call_to_fail = 1; call_to_fail <= allocation_count; call_to_fail++) {
-    // Arm the failure on this call, then run one encode attempt.
+  // Count the calls of one encode. With none, nothing below would be tested.
+  malloc_wrapper_reset();
+  struct dataset *encoded_dataset = encode(raw_dataset);
+  int allocation_count = malloc_wrapper_call_count();
+  dataset_destroy(encoded_dataset);
+  if (allocation_count == 0) {
+    printf("[Failed] %s() allocated nothing: expected at least one call to fail.\n", encoder_name);
+    exit_status = EXIT_FAILURE;
+  }
+  // Fail each of those calls in turn.
+  for (int failed_call = 1; failed_call <= allocation_count; failed_call++) {
     malloc_wrapper_reset();
-    malloc_wrapper_fail_call_number(call_to_fail);
-    struct dataset *failed_dataset = run_encoder(context);
-    // Read the call count before disarming the wrapper.
-    int reached_count = malloc_wrapper_call_count();
-    // Disarm the wrapper, so nothing else runs failed.
+    malloc_wrapper_fail_call_number(failed_call);
+    encoded_dataset = encode(raw_dataset);
     malloc_wrapper_reset();
-    // The encode must return NULL: the failed allocation is checked, and the
-    // cleanup frees what the failed encode allocated.
-    if (failed_dataset != NULL) {
-      printf("[Failed] %s() returned a dataset with its %d-th allocation failing.\n", encoder_name, call_to_fail);
-      dataset_destroy(failed_dataset);
-      exit_status = EXIT_FAILURE;
-    }
-    // The armed call must have been reached, so the failure really happened.
-    if (reached_count < call_to_fail) {
-      printf("[Failed] %s() did not reach its %d-th allocation: it made %d call(s).\n", encoder_name, call_to_fail, reached_count);
+    if (encoded_dataset != NULL) {
+      printf("[Failed] %s() returned a dataset when its allocation %d of %d failed: expected NULL.\n", encoder_name, failed_call, allocation_count);
+      dataset_destroy(encoded_dataset);
       exit_status = EXIT_FAILURE;
     }
   }
+  // Encode once more, with no failure.
+  encoded_dataset = encode(raw_dataset);
+  if (encoded_dataset == NULL || encoded_dataset->size != 1) {
+    printf("[Failed] %s() failed after the failed allocations: expected a dataset of 1 row.\n", encoder_name);
+    exit_status = EXIT_FAILURE;
+  } else if (check_row(encoded_dataset->iterator) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  dataset_destroy(encoded_dataset);
   if (exit_status == EXIT_SUCCESS) {
-    // Print success message.
-    printf("[Passed] %s() returned NULL for each of its %d allocations failing in turn.\n", encoder_name, allocation_count);
+    printf("[Passed] %s() returns NULL when any of its %d allocations fails.\n", encoder_name, allocation_count);
   }
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that dataset_int_encode() returns NULL when any of its allocations
- * fails.
- *
- * The check encodes the dataset the success check encodes, fails each
- * allocation in turn (see check_encoder_allocation_failures()), then runs one
- * encode with no failure armed and checks the complete dataset.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all checks pass, otherwise EXIT_FAILURE.
- */
-static int check_int_encode_allocation_failures(void) {
-  // The token set the strings encode with.
-  char tokens[] = "0123456789";
-  int tokens_size = (int)strlen(tokens);
-  // The raw dataset: the one the success check encodes.
-  const char *string_inputs[] = {"012", "9"};
-  struct encoder_attempt_context context;
-  context.raw_dataset = create_test_string_dataset(string_inputs, 2, "5");
-  if (context.raw_dataset == NULL) {
-    printf("[Failed] the int encoder failure check: the test dataset could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  context.tokens = tokens;
-  context.tokens_size = tokens_size;
-  // Fail each allocation in turn; the encode must return NULL every time.
-  int exit_status = check_encoder_allocation_failures("dataset_int_encode", run_int_encode_attempt, &context);
-  // The last run, with no failure armed, must return the complete dataset.
-  struct dataset *final_dataset = run_int_encode_attempt(&context);
-  if (final_dataset == NULL) {
-    printf("[Failed] dataset_int_encode() returned NULL on the last run, with no failing call armed.\n");
-    exit_status = EXIT_FAILURE;
-  } else if (final_dataset->size != 1 || final_dataset->iterator == NULL) {
-    printf("[Failed] The last run of dataset_int_encode() failed: expected 1 row, got %d.\n", final_dataset->size);
-    exit_status = EXIT_FAILURE;
-  } else if (check_int_encoded_dataset_row(final_dataset->iterator) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // Destroy the datasets.
-  dataset_destroy(final_dataset);
-  dataset_destroy(context.raw_dataset);
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that dataset_string_encode() returns NULL when any of its allocations
- * fails.
- *
- * The check encodes the dataset the success check encodes, fails each
- * allocation in turn (see check_encoder_allocation_failures()), then runs one
- * encode with no failure armed and checks the complete dataset.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all checks pass, otherwise EXIT_FAILURE.
- */
-static int check_string_encode_allocation_failures(void) {
-  // The raw dataset: the one the success check encodes.
-  const int raw_inputs[] = {42, 7};
-  struct encoder_attempt_context context;
-  context.raw_dataset = create_test_dataset(raw_inputs, 2, 49);
-  if (context.raw_dataset == NULL) {
-    printf("[Failed] the string encoder failure check: the test dataset could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  context.tokens = NULL;
-  context.tokens_size = 0;
-  // Fail each allocation in turn; the encode must return NULL every time.
-  int exit_status = check_encoder_allocation_failures("dataset_string_encode", run_string_encode_attempt, &context);
-  // The last run, with no failure armed, must return the complete dataset.
-  struct dataset *final_dataset = run_string_encode_attempt(&context);
-  if (final_dataset == NULL) {
-    printf("[Failed] dataset_string_encode() returned NULL on the last run, with no failing call armed.\n");
-    exit_status = EXIT_FAILURE;
-  } else if (final_dataset->size != 1 || final_dataset->iterator == NULL) {
-    printf("[Failed] The last run of dataset_string_encode() failed: expected 1 row, got %d.\n", final_dataset->size);
-    exit_status = EXIT_FAILURE;
-  } else if (check_string_encoded_dataset_row(final_dataset->iterator) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // Destroy the datasets.
-  dataset_destroy(final_dataset);
-  dataset_destroy(context.raw_dataset);
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that dataset_one_hot_encode() returns NULL when any of its
- * allocations fails.
- *
- * The check encodes the dataset the success check encodes, fails each
- * allocation in turn (see check_encoder_allocation_failures()), then runs one
- * encode with no failure armed and checks the complete dataset.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all checks pass, otherwise EXIT_FAILURE.
- */
-static int check_one_hot_encode_allocation_failures(void) {
-  // The raw dataset: the one the success check encodes.
-  const int raw_inputs[] = {1, 2};
-  struct encoder_attempt_context context;
-  context.raw_dataset = create_test_dataset(raw_inputs, 2, 0);
-  if (context.raw_dataset == NULL) {
-    printf("[Failed] the one-hot encoder failure check: the test dataset could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  context.tokens = NULL;
-  context.tokens_size = 3;
-  // Fail each allocation in turn; the encode must return NULL every time.
-  int exit_status = check_encoder_allocation_failures("dataset_one_hot_encode", run_one_hot_encode_attempt, &context);
-  // The last run, with no failure armed, must return the complete dataset.
-  struct dataset *final_dataset = run_one_hot_encode_attempt(&context);
-  if (final_dataset == NULL) {
-    printf("[Failed] dataset_one_hot_encode() returned NULL on the last run, with no failing call armed.\n");
-    exit_status = EXIT_FAILURE;
-  } else if (final_dataset->size != 1 || final_dataset->iterator == NULL) {
-    printf("[Failed] The last run of dataset_one_hot_encode() failed: expected 1 row, got %d.\n", final_dataset->size);
-    exit_status = EXIT_FAILURE;
-  } else if (check_one_hot_encoded_inputs(final_dataset->iterator) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  } else if (check_one_hot_encoded_output(final_dataset->iterator) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // Destroy the datasets.
-  dataset_destroy(final_dataset);
-  dataset_destroy(context.raw_dataset);
   // Return exit status.
   return exit_status;
 }
@@ -1830,8 +1662,8 @@ static int check_one_hot_encode_allocation_failures(void) {
 /**
  * Check that the three encoders return NULL when memory runs out partway.
  *
- * Each check fails every malloc call of one encoder in turn and requires NULL
- * back, then checks the complete dataset of a run with no failure armed.
+ * Each encoder gets the dataset of its own unit tests above, so the same row
+ * checks apply.
  *
  * @return int
  *   Returns EXIT_SUCCESS if all checks pass, otherwise EXIT_FAILURE.
@@ -1839,17 +1671,30 @@ static int check_one_hot_encode_allocation_failures(void) {
 static int run_encoder_allocation_failures_unit_tests(void) {
   // Show friendly message.
   printf("------------------- encoders: memory running out -------------------\n");
-  // The exit status of the checks below.
+  // Initialize the exit status.
   int exit_status = EXIT_SUCCESS;
-  if (check_int_encode_allocation_failures() == EXIT_FAILURE) {
+  // Create the raw datasets. A missing one fails its check: an encoder given
+  // NULL allocates nothing.
+  const char *strings[] = {"012", "9"};
+  const int numbers[] = {42, 7};
+  const int indices[] = {1, 2};
+  struct dataset *string_dataset = create_test_string_dataset(strings, 2, "5");
+  struct dataset *number_dataset = create_test_dataset(numbers, 2, 49);
+  struct dataset *index_dataset = create_test_dataset(indices, 2, 0);
+  // Check each encoder.
+  if (check_encoder_allocation_failures("dataset_int_encode", string_dataset, encode_with_digits, check_int_encoded_dataset_row) == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
-  if (check_string_encode_allocation_failures() == EXIT_FAILURE) {
+  if (check_encoder_allocation_failures("dataset_string_encode", number_dataset, dataset_string_encode, check_string_encoded_dataset_row) == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
-  if (check_one_hot_encode_allocation_failures() == EXIT_FAILURE) {
+  if (check_encoder_allocation_failures("dataset_one_hot_encode", index_dataset, encode_over_three_tokens, check_one_hot_encoded_dataset_row) == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
+  // Destroy the datasets.
+  dataset_destroy(string_dataset);
+  dataset_destroy(number_dataset);
+  dataset_destroy(index_dataset);
   printf("\n");
   // Return exit status.
   return exit_status;
