@@ -1602,7 +1602,7 @@ static struct dataset *encode_over_three_tokens(struct dataset *int_dataset) {
  * Fail each allocation of an encoder in turn, and require NULL each time.
  *
  * These are this library's own allocations: the wrapper can't fail those that
- * itos() and vector_create() make, inside other shared libraries.
+ * st_itos() and vector_create() make, inside other shared libraries.
  *
  * With no failure, the encoder must then still return the complete dataset:
  * the failed runs left the raw dataset as it was. Valgrind and the sanitizers
