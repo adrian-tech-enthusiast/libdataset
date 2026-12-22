@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <strutils.h>
 #include <matrixmath.h>
 #include "../include/dataset.h"
@@ -121,6 +122,11 @@ void data_entry_print_vector(struct data_entry *entry) {
  * {@inheritdoc}
  */
 struct data_entries *data_entries_create(int size) {
+  // Refuse a negative size before any allocation: the count would become huge
+  // as a size_t, and the allocation would fail by luck rather than by a check.
+  if (size < 0) {
+    return NULL;
+  }
   // Calculate the size of the data_entries structure.
   size_t entries_size = sizeof(struct data_entries);
   // Allocate memory for the data_entries structure.
@@ -389,17 +395,26 @@ static struct data_entries *data_entry_int_encode(struct data_entry *entry, char
   if (entry == NULL || entry->data == NULL) {
     return NULL;
   }
-  // Cast the data entry value to a string and get its length.
+  // Cast the data entry value to a string.
   char *string_value = (char *)entry->data;
-  int length = (int)strlen(string_value);
+  // Keep the string's length in a size_t, the type strlen() returns.
+  size_t length = strlen(string_value);
+  // The encoded collection holds one entry per character, and a collection's
+  // size is an int: refuse a string whose length does not fit an int, before
+  // the count converts into a wrong or negative one.
+  if (length > (size_t)INT_MAX) {
+    return NULL;
+  }
+  // The length fits an int now: convert it for the collection's size.
+  int collection_size = (int)length;
   // Create a new data_entries structure to hold the encoded integer values.
-  struct data_entries *encoded_entries = data_entries_create(length);
+  struct data_entries *encoded_entries = data_entries_create(collection_size);
   if (encoded_entries == NULL) {
     // Data entries creation failed.
     return NULL;
   }
   // Encode each character in the string.
-  for (int j = 0; j < length; j++) {
+  for (size_t j = 0; j < length; j++) {
     int index = find_token_index(string_value[j], tokens, tokens_size);
     encoded_entries->entries[j] = data_entry_create_int(index);
   }
