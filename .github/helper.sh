@@ -116,7 +116,7 @@ build_app() {
   cd "$build_path" || exit;
 
   # Compile the given files.
-  gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_FLAGS -o "$app_name" $files_to_compile $dependencies;
+  gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors -std=c11 $FAMILY_FLAGS -o "$app_name" $files_to_compile $dependencies;
   if [ $? -ne 0 ]; then
     echo "Compile Failed!";
     exit 1;
@@ -175,7 +175,7 @@ build_print_app() {
   cd "$build_path" || exit;
   # Compile the print app with the flags the unit-test app uses; the binary and
   # the -save-temps files land in the build path.
-  gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_FLAGS $extra_flags $include_flag -o "$app_name" $files_to_compile $library_flag -lmatrixmath -lstr;
+  gcc -O3 -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors -std=c11 $FAMILY_FLAGS $extra_flags $include_flag -o "$app_name" $files_to_compile $library_flag -lmatrixmath -lstr;
   if [ $? -ne 0 ]; then
     echo "Compile Failed! The print app did not compile.";
     exit 1;
@@ -263,7 +263,7 @@ create_libraries() {
   cd "$build_path" || exit;
 
   # Build the objects for the library.
-  gcc -O3 -shared -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_FLAGS $files_to_compile $dependencies;
+  gcc -O3 -shared -march="$MARCH" -g -fpic -save-temps -Wall -Werror -pedantic-errors -std=c11 $FAMILY_FLAGS $files_to_compile $dependencies;
   if [ $? -ne 0 ]; then
     echo "Compile Failed!";
     exit 1;
