@@ -81,8 +81,12 @@ build_print_app "$PRINT_CODE_FILES" $TEST_BUILD_PATH $BIN_PATH $PRINT_APP_NAME "
 # Clean precompiled header files from the project directories.
 clean_project_precompiled_headers "$PROJECT_PATH" > /dev/null;
 
-# Test the APP execution.
+# Test the APP execution; a failing test fails the build.
 "$BIN_PATH/$APP_NAME";
+if [ $? -ne 0 ]; then
+  echo "The test app failed!";
+  exit 1;
+fi;
 
 # Run the print app and compare its output with the expected file.
 compare_print_output "$BIN_PATH/$PRINT_APP_NAME" "$PRINT_OUTPUT_PATH" "";
