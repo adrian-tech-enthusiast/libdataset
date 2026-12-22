@@ -3,17 +3,13 @@
 #include <time.h>
 #include "arithmetic_operations.h"
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int random_generate_integer(int min, int max) {
   // Generate number in range [min, max].
   return min + rand() % (max - min + 1);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct data_row *random_generate_addition_row(int min, int max) {
   // Generate random integer values for the inputs.
   int a = random_generate_integer(min, max);
@@ -72,9 +68,7 @@ struct data_row *random_generate_addition_row(int min, int max) {
   return row;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct dataset *random_generate_additions(int count, int min, int max) {
   // Allocate memory for a new dataset structure.
   struct dataset *data = dataset_create();

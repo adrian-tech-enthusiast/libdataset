@@ -17,7 +17,7 @@ struct data_entry {
    * and with free() otherwise. The proper casting is the responsibility of
    * the code that accesses the data.
    *
-   * @var void *
+   * @var void *data.
    */
   void *data;
 
@@ -30,7 +30,7 @@ struct data_entry {
    * sets it to an adapter for that function, so destroying the entry frees
    * the whole object.
    *
-   * @var void (*)(void *)
+   * @var void (*destroy_value)(void *).
    */
   void (*destroy_value)(void *);
 };
@@ -45,14 +45,14 @@ struct data_entries {
   /**
    * The number of data entries in the collection.
    *
-   * @var int
+   * @var int size.
    */
   int size;
 
   /**
    * Array of pointers to data entries.
    *
-   * @var struct data_entry **
+   * @var struct data_entry **entries.
    */
   struct data_entry **entries;
 };
@@ -68,28 +68,28 @@ struct data_row {
   /**
    * Collection of input data entries for this row.
    *
-   * @var struct data_entries *
+   * @var struct data_entries *inputs.
    */
   struct data_entries *inputs;
 
   /**
    * Collection of output data entries for this row.
    *
-   * @var struct data_entries *
+   * @var struct data_entries *outputs.
    */
   struct data_entries *outputs;
 
   /**
    * Pointer to the previous row in the dataset, used to traverse the dataset in reverse order.
    *
-   * @var struct data_row *
+   * @var struct data_row *previous.
    */
   struct data_row *previous;
 
   /**
    * Pointer to the next row in the dataset, used to traverse the dataset in forward order.
    *
-   * @var struct data_row *
+   * @var struct data_row *next.
    */
   struct data_row *next;
 };
@@ -105,14 +105,14 @@ struct dataset {
   /**
    * The total number of rows in the dataset.
    *
-   * @var int
+   * @var int size.
    */
   int size;
 
   /**
    * Iterator to traverse through the rows of the dataset.
    *
-   * @var struct data_row *
+   * @var struct data_row *iterator.
    */
   struct data_row *iterator;
 
@@ -121,7 +121,7 @@ struct dataset {
    *
    * This allows new rows to be appended to the dataset efficiently.
    *
-   * @var struct data_row *
+   * @var struct data_row *last.
    */
   struct data_row *last;
 };
@@ -135,7 +135,7 @@ struct dataset {
  * @param void *value
  *   A pointer to the value to store in the data entry
  *
- * @return struct data_entry *
+ * @return struct data_entry*
  *   A pointer to the newly created data entry, or NULL on failure.
  */
 struct data_entry *data_entry_create(void *value);
@@ -146,7 +146,7 @@ struct data_entry *data_entry_create(void *value);
  * @param int value
  *   The integer value to store in the data entry.
  *
- * @return struct data_entry *
+ * @return struct data_entry*
  *   A pointer to the newly created data entry, or NULL on failure.
  */
 struct data_entry *data_entry_create_int(int value);
@@ -237,11 +237,6 @@ void dataset_destroy(struct dataset *data);
  */
 int dataset_append_row(struct dataset *data, struct data_row *row);
 
-#endif // DATASET_H
-
-#ifndef DATASET_PRINT_H
-#define DATASET_PRINT_H
-
 /**
  * Prints the integer value stored in a data entry.
  *
@@ -298,15 +293,10 @@ void data_entries_print(struct data_entries *entries, void (*print_entry)(struct
  *
  * @param struct dataset *data
  *   A pointer to the dataset to be printed.
- * @param void (*print_entry)(struct data_entry*)
+ * @param void (*print_entry)(struct data_entry *)
  *   Function pointer to a function that prints a data entry.
  */
 void dataset_print(struct dataset *data, void (*print_entry)(struct data_entry *));
-
-#endif // DATASET_PRINT_H
-
-#ifndef DATASET_ENCODE_H
-#define DATASET_ENCODE_H
 
 /**
  * Encodes each data entry in the given dataset using a specified encoding function,
@@ -393,4 +383,4 @@ struct dataset *dataset_string_encode(struct dataset *int_dataset);
  */
 struct dataset *dataset_one_hot_encode(struct dataset *int_encoded_dataset, int tokens_size);
 
-#endif // DATASET_ENCODE_H
+#endif // DATASET_H

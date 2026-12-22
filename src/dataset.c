@@ -6,9 +6,7 @@
 #include <matrixmath.h>
 #include "../include/dataset.h"
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct data_entry *data_entry_create(void *value) {
   // Calculate the size of the data_entry structure.
   size_t entry_size = sizeof(struct data_entry);
@@ -27,9 +25,7 @@ struct data_entry *data_entry_create(void *value) {
   return entry;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct data_entry *data_entry_create_int(int value) {
   // Allocate memory to store the integer value.
   size_t data_size = sizeof(int);
@@ -52,9 +48,7 @@ struct data_entry *data_entry_create_int(int value) {
   return entry;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void data_entry_destroy(struct data_entry *entry) {
   if (entry == NULL) {
     // No action needed if entry is NULL.
@@ -74,9 +68,7 @@ void data_entry_destroy(struct data_entry *entry) {
   free(entry);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void data_entry_print_int(struct data_entry *entry) {
   if (entry == NULL || entry->data == NULL) {
     // Handle cases where the entry or its value is NULL.
@@ -89,9 +81,7 @@ void data_entry_print_int(struct data_entry *entry) {
   printf("%d", value);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void data_entry_print_string(struct data_entry *entry) {
   if (entry == NULL || entry->data == NULL) {
     // Handle cases where the entry or its value is NULL.
@@ -104,9 +94,7 @@ void data_entry_print_string(struct data_entry *entry) {
   printf("'%s'", value);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void data_entry_print_vector(struct data_entry *entry) {
   if (entry == NULL || entry->data == NULL) {
     printf("Invalid data entry.\n");
@@ -118,9 +106,7 @@ void data_entry_print_vector(struct data_entry *entry) {
   vector_print(vector_object);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct data_entries *data_entries_create(int size) {
   // Refuse a negative size before any allocation: the count would become huge
   // as a size_t, and the allocation would fail by luck rather than by a check.
@@ -153,9 +139,7 @@ struct data_entries *data_entries_create(int size) {
   return new_entries;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void data_entries_destroy(struct data_entries *entries) {
   if (entries == NULL) {
     // No action needed if entries is NULL.
@@ -173,9 +157,7 @@ void data_entries_destroy(struct data_entries *entries) {
   free(entries);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void data_entries_print(struct data_entries *entries, void (*print_entry)(struct data_entry *)) {
   if (entries == NULL || print_entry == NULL) {
     // No action needed if entries or print_entry is NULL.
@@ -194,9 +176,7 @@ void data_entries_print(struct data_entries *entries, void (*print_entry)(struct
   }
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct data_row *data_row_create(void) {
   // Calculate the size of the data row structure.
   size_t size = sizeof(struct data_row);
@@ -216,9 +196,7 @@ struct data_row *data_row_create(void) {
   return row;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void data_row_destroy(struct data_row *row) {
   if (row == NULL) {
     // No action needed if row is NULL.
@@ -238,9 +216,7 @@ void data_row_destroy(struct data_row *row) {
   free(row);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct dataset *dataset_create(void) {
   // Calculate the size of the dataset structure.
   size_t size = sizeof(struct dataset);
@@ -261,9 +237,7 @@ struct dataset *dataset_create(void) {
   return object;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void dataset_destroy(struct dataset *data) {
   if (data == NULL) {
     // No action needed if data is NULL.
@@ -280,9 +254,7 @@ void dataset_destroy(struct dataset *data) {
   free(data);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 void dataset_print(struct dataset *data, void (*print_entry)(struct data_entry *)) {
   // Check if the dataset pointer is NULL.
   if (data == NULL) {
@@ -318,9 +290,7 @@ void dataset_print(struct dataset *data, void (*print_entry)(struct data_entry *
   printf("-----------------------------------------------\n");
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int dataset_append_row(struct dataset *data, struct data_row *row) {
   // Check if the input params are valid.
   if (data == NULL || row == NULL) {
@@ -440,7 +410,7 @@ static struct data_entries *data_entry_int_encode(struct data_entry *entry, char
  * @param int tokens_size
  *   The number of tokens in the tokens array.
  *
- * @return struct data_entry*
+ * @return struct data_entries*
  *   A new data entry containing the string representation of the integer, or NULL on failure.
  */
 static struct data_entries *data_entry_string_encode(struct data_entry *entry, char *tokens, int tokens_size) {
@@ -618,7 +588,7 @@ static void data_entries_collection_destroy(struct data_entries **entries_collec
  *   The array of tokens used for encoding.
  * @param int tokens_size
  *   The size of the tokens array.
- * @param encode_entry
+ * @param struct data_entries *(*encode_entry)(struct data_entry *, char *, int)
  *   The function used to encode individual data entries.
  *
  * @return struct data_entries*
@@ -686,7 +656,7 @@ static struct data_entries *data_entries_encode(struct data_entries *raw_entries
  *   The array of tokens used for encoding.
  * @param int tokens_size
  *   The size of the tokens array.
- * @param encode_entry
+ * @param struct data_entries *(*encode_entry)(struct data_entry *, char *, int)
  *   The function used to encode individual data entries.
  *
  * @return struct data_row*
@@ -714,9 +684,7 @@ static struct data_row *data_row_encode(struct data_row *raw_row, char *tokens, 
   return encoded_row;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct dataset *dataset_encode(struct dataset *raw_dataset, char *tokens, int tokens_size, struct data_entries *(*encode_entry)(struct data_entry *, char *, int)) {
   // Check if the input parameters are NULL or invalid.
   if (raw_dataset == NULL) {
@@ -744,25 +712,19 @@ struct dataset *dataset_encode(struct dataset *raw_dataset, char *tokens, int to
   return encoded_dataset;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct dataset *dataset_int_encode(struct dataset *string_dataset, char *tokens, int tokens_size) {
   // Encode the dataset using the integer encoding function.
   return dataset_encode(string_dataset, tokens, tokens_size, data_entry_int_encode);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct dataset *dataset_string_encode(struct dataset *int_dataset) {
   // Return the new dataset containing the encoded string representations.
   return dataset_encode(int_dataset, NULL, 0, data_entry_string_encode);
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 struct dataset *dataset_one_hot_encode(struct dataset *int_encoded_dataset, int tokens_size) {
   // Encode the dataset using the one-hot encoding function.
   return dataset_encode(int_encoded_dataset, NULL, tokens_size, data_entry_one_hot_encode);

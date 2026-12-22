@@ -1821,9 +1821,7 @@ static int run_encoding_unit_tests(void) {
   return exit_status;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int run_dataset_unit_tests(void) {
   // Show friendly message.
   printf("=================== dataset unit tests ===================\n");

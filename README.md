@@ -1,79 +1,58 @@
-## Lib Dataset: A versatile C library for managing and manipulating datasets, perfect for applications involving data processing, machine learning, and data analysis.
+# libdataset
 
-Welcome to the C Dataset Library, a powerful and flexible C library designed to manage and manipulate datasets efficiently. Whether you're working on data processing, machine learning, or any form of data analysis, this library provides the tools you need to handle complex data structures with ease.
+A C library that holds the examples a model learns from: rows of inputs with their outputs, and the
+steps that turn numbers into texts, texts into token numbers, and token numbers into one-hot
+vectors.
 
-Equipped with a straightforward API and optimized for performance, it simplifies the process of creating, managing, and processing datasets, making it a valuable asset for both beginners and experienced developers.
+## Features
 
-### 🎯 Key Features
+- **Rows of any value:** an entry holds an integer, a text or a vector, and a row holds the entries
+  of its inputs and its outputs.
+- **Encoding:** `dataset_string_encode()`, `dataset_int_encode()` and `dataset_one_hot_encode()`
+  each make a new dataset, and `dataset_encode()` does it with your own function.
+- **Printing:** `dataset_print()` shows every row, with a function that prints one entry.
+- **Clear ownership:** a dataset owns its rows, and `dataset_destroy()` frees all of them.
 
-- **💡 Data Entry Management**: Effortlessly create and manage data entries across various types.
-- **⚡ Dataset Operations**: Rapidly insert, delete, and traverse collections of data rows with ease.
-- **🔄 Encoding Functions**: Leverage built-in functions for string-to-integer encoding, one-hot encoding, and more.
-- **🔍 Printing Capabilities**: Output datasets, data entries, and rows in a readable format—ideal for debugging and analysis.
-- **📚 Comprehensive Documentation**: Get up and running quickly with detailed guides and examples.
-- **🌍 Open Source & Community-Driven**: Actively maintained with continuous enhancements—your contributions are welcome!
+## Requirements
 
-### 🛠 Prerequisites
+You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
-To use **Lib Dataset**, ensure you have:
+| Library | Version | What it does here |
+|---|---|---|
+| [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [2.0.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v2.0.0) or later | vectors and matrices |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v3.0.0) or later | reads and builds texts |
 
-- A C compiler (e.g., GCC, Clang)
+## Installation
 
-Additionally, the following libraries should be installed:
+The newest version is on the
+[releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). These commands
+install version 1.0.3:
 
-1. [**Lib Matrix Math (libmatrixmath)**](https://github.com/adrian-tech-enthusiast/libmatrixmath?tab=readme-ov-file#installation) [v2.0.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v2.0.0) or later: Powerful tools for vector and matrix manipulation.
-2. [**Lib Strutils (libstr)**](https://github.com/adrian-tech-enthusiast/libstr?tab=readme-ov-file#installation) [v3.0.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v3.0.0) or later: Efficient functions for handling character arrays.
+1. Download the library and its header:
 
-### 🚀 Getting Started
+   ```bash
+   VERSION=v1.0.3
+   sudo curl -fL https://github.com/adrian-tech-enthusiast/libdataset/releases/download/$VERSION/libdataset.so -o /usr/local/lib/libdataset.so
+   sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libdataset/$VERSION/include/dataset.h -o /usr/local/include/dataset.h
+   ```
 
-Ready to dive in? Clone the **Lib Dataset** repository and follow the installation steps below. Once set up, explore the rich documentation and examples to start integrating this powerful library into your projects.
+2. Tell the system where it is. The second command prints the path when it is found:
 
-### ⚙️ Installation
+   ```bash
+   sudo ldconfig
+   ldconfig -p | grep libdataset.so
+   ```
 
-To obtain the most recent stable version of the library, download it from the [official GitHub repository](https://github.com/adrian-tech-enthusiast/libdataset).
+To put the library into your program instead, link `libdataset.a` from the same release, and those
+of the libraries above. To build both yourself, clone the repository and run
+`.github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
-First, confirm the latest version available on the [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). At the time of writing, the latest stable version is `1.0.3`.
+## Usage
 
-1. Download the `1.0.3` release and save the shared library file at `/usr/local/lib/libdataset.so`:
+### Example
 
-    ```bash
-    sudo curl -L "https://github.com/adrian-tech-enthusiast/libdataset/releases/download/v1.0.3/libdataset.so" -o /usr/local/lib/libdataset.so
-    ```
-
-2. Update the system's dynamic loader cache to include the new library:
-
-    ```bash
-    sudo ldconfig;
-    ```
-
-    Verify the library's availability by running:
-
-    ```bash
-    ldconfig -p | grep libdataset
-    ```
-
-3. Copy the library header file (`dataset.h`) to a location in your compiler's search path, such as `/usr/include` or `/usr/local/include`:
-
-    ```bash
-    sudo curl -L "https://raw.githubusercontent.com/adrian-tech-enthusiast/libdataset/v1.0.3/include/dataset.h" -o /usr/local/include/dataset.h;
-    ```
-
-    You can now include the library headers in your C project:
-
-    ```c
-    #include <stdio.h>
-    #include <dataset.h>
-    ```
-
-4. To compile your code with the library, link it during the compilation:
-
-    ```bash
-    gcc -o my_program my_program.c -ldataset
-    ```
-
-### 📝 Example Usage
-
-This program builds a dataset of two additions, encodes it as text, as numbers and as one-hot vectors, and prints each step:
+It builds a dataset of two additions, encodes it as text, as numbers and as one-hot vectors, and
+prints each step:
 
 ```c
 #include <stdlib.h>
@@ -153,7 +132,7 @@ int main(void) {
 
 It prints these datasets, and then the one-hot vectors:
 
-```
+```text
 -----------------------------------------------
 Dataset: # rows 2.
 Row #1: Input [12, 30] - Output [42]
@@ -171,23 +150,41 @@ Row #2: Input [7, 5] - Output [1, 2]
 -----------------------------------------------
 ```
 
-### 🤝 Contributions
+### Compiling
 
-We'd love for you to contribute to **Lib Dataset**! Whether it's reporting issues, suggesting new features, or submitting pull requests, your input is invaluable.
+Save an example as `my_program.c`, and link it with the library:
 
-To contribute:
+```bash
+gcc -o my_program my_program.c -ldataset
+```
 
-1. Fork the repository.
-2. Create your feature branch (`git checkout -b feature/my-feature`).
-3. Commit your changes (`git commit -am 'Add my feature'`).
-4. Push to the branch (`git push origin feature/my-feature`).
-5. Create a new Pull Request.
+## API
 
-### 📄 License
+Each function is described in [`include/dataset.h`](include/dataset.h):
 
-This library is licensed under the `GNU General Public License v3.0`. See the LICENSE file for more details.
+| Function | What it does |
+|---|---|
+| `dataset_create()`, `dataset_append_row()`, `dataset_destroy()` | make a dataset, add a row, and free it with its rows |
+| `data_row_create()`, `data_row_destroy()` | make one row, and free it |
+| `data_entries_create()`, `data_entries_destroy()` | make the inputs or the outputs of a row, and free them |
+| `data_entry_create()`, `data_entry_create_int()`, `data_entry_destroy()` | make one entry, and free it |
+| `dataset_string_encode()`, `dataset_int_encode()`, `dataset_one_hot_encode()`, `dataset_encode()` | make a new dataset with the values encoded |
+| `dataset_print()`, `data_entries_print()` | print a dataset or some entries |
+| `data_entry_print_int()`, `data_entry_print_string()`, `data_entry_print_vector()` | print one entry |
 
-### 🙌 Acknowledgments
+## Contributing
 
-- Inspired by the need for efficient dataset management in C.
-- A big thank you to all contributors and the open-source community for their support and inspiration.
+Bug reports and pull requests are welcome.
+
+1. Fork the repository, and create a branch for your change.
+2. Make the change with a test for it, and run `.github/build.sh`, which builds the library and runs
+   the tests.
+3. Open a pull request that says what you changed and why.
+
+## License
+
+This library is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
+
+## Contact
+
+Mr. Adrián Morelos, <adrian.tech.enthusiast@gmail.com>
