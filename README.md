@@ -22,7 +22,7 @@ To use **Lib Dataset**, ensure you have:
 Additionally, the following libraries should be installed:
 
 1. [**Lib Matrix Math (libmatrixmath)**](https://github.com/adrian-tech-enthusiast/libmatrixmath?tab=readme-ov-file#installation) [v2.0.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v2.0.0) or later: Powerful tools for vector and matrix manipulation.
-2. [**Lib Strutils (libstr)**](https://github.com/adrian-tech-enthusiast/libstr?tab=readme-ov-file#installation) [v2.1.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v2.1.0) or later: Efficient functions for handling character arrays.
+2. [**Lib Strutils (libstr)**](https://github.com/adrian-tech-enthusiast/libstr?tab=readme-ov-file#installation) [v3.0.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v3.0.0) or later: Efficient functions for handling character arrays.
 
 ### 🚀 Getting Started
 
@@ -32,12 +32,12 @@ Ready to dive in? Clone the **Lib Dataset** repository and follow the installati
 
 To obtain the most recent stable version of the library, download it from the [official GitHub repository](https://github.com/adrian-tech-enthusiast/libdataset).
 
-First, confirm the latest version available on the [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). At the time of writing, the latest stable version is `1.0.2`.
+First, confirm the latest version available on the [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). At the time of writing, the latest stable version is `1.0.3`.
 
-1. Download the `1.0.2` release and save the shared library file at `/usr/local/lib/libdataset.so`:
+1. Download the `1.0.3` release and save the shared library file at `/usr/local/lib/libdataset.so`:
 
     ```bash
-    sudo curl -L "https://github.com/adrian-tech-enthusiast/libdataset/releases/download/v1.0.2/libdataset.so" -o /usr/local/lib/libdataset.so
+    sudo curl -L "https://github.com/adrian-tech-enthusiast/libdataset/releases/download/v1.0.3/libdataset.so" -o /usr/local/lib/libdataset.so
     ```
 
 2. Update the system's dynamic loader cache to include the new library:
@@ -55,7 +55,7 @@ First, confirm the latest version available on the [releases page](https://githu
 3. Copy the library header file (`dataset.h`) to a location in your compiler's search path, such as `/usr/include` or `/usr/local/include`:
 
     ```bash
-    sudo curl -L "https://raw.githubusercontent.com/adrian-tech-enthusiast/libdataset/v1.0.2/include/dataset.h" -o /usr/local/include/dataset.h;
+    sudo curl -L "https://raw.githubusercontent.com/adrian-tech-enthusiast/libdataset/v1.0.3/include/dataset.h" -o /usr/local/include/dataset.h;
     ```
 
     You can now include the library headers in your C project:

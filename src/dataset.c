@@ -454,7 +454,7 @@ static struct data_entries *data_entry_string_encode(struct data_entry *entry, c
   // Retrieve the integer value from the data entry.
   int int_value = *((int *)entry->data);
   // Convert the integer value to a string representation.
-  char *string_value = itos(int_value);
+  char *string_value = st_itos(int_value);
   // Check if the conversion was successful.
   if (string_value == NULL) {
     // Return NULL to indicate failure in conversion.
