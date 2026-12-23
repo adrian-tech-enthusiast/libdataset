@@ -1,5 +1,9 @@
 # libdataset
 
+| **Language** | **Coverage** |
+|---|---|
+| ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libdataset/actions/workflows/unit-tests.yml) |
+
 A C library that holds the examples a model learns from: rows of inputs with their outputs, and the
 steps that turn numbers into texts, texts into token numbers, and token numbers into one-hot
 vectors.

@@ -1,0 +1,27 @@
+# The lines and branches that no test runs; c-library-ci's README explains the check.
+# <file> | <function> | <the line's text> | <the reason>
+src/dataset.c | find_token_index | if (tokens == NULL || tokens_size <= 0) { | no test yet
+src/dataset.c | find_token_index | return -1; | no test yet
+src/dataset.c | find_token_index | for (int i = 0; i < tokens_size; i++) { | no test yet
+src/dataset.c | find_token_index | return -1; | no test yet
+src/dataset.c | data_entry_int_encode | if (entry == NULL || entry->data == NULL) { | no test yet
+src/dataset.c | data_entry_int_encode | return NULL; | no test yet
+src/dataset.c | data_entry_int_encode | if (length > (size_t)INT_MAX) { | no test yet
+src/dataset.c | data_entry_int_encode | return NULL; | no test yet
+src/dataset.c | data_entry_string_encode | if (entry == NULL || entry->data == NULL) { | no test yet
+src/dataset.c | data_entry_string_encode | return NULL; | no test yet
+src/dataset.c | data_entry_string_encode | if (string_value == NULL) { | no test yet
+src/dataset.c | data_entry_string_encode | return NULL; | no test yet
+src/dataset.c | data_entry_one_hot_encode | if (entry == NULL || entry->data == NULL || tokens_size <= 0) { | no test yet
+src/dataset.c | data_entry_one_hot_encode | return NULL; | no test yet
+src/dataset.c | data_entry_one_hot_encode | if (value < 0 || value >= tokens_size) { | no test yet
+src/dataset.c | data_entry_one_hot_encode | if (one_hot_vector == NULL) { | no test yet
+src/dataset.c | data_entry_one_hot_encode | return NULL; | no test yet
+src/dataset.c | data_entry_one_hot_encode | if (vector_set(one_hot_vector, index, encoded_value) == NULL) { | no test yet
+src/dataset.c | data_entry_one_hot_encode | vector_destroy(one_hot_vector); | no test yet
+src/dataset.c | data_entry_one_hot_encode | return NULL; | no test yet
+src/dataset.c | data_entries_collection_destroy | if (entries_collection == NULL) { | no test yet
+src/dataset.c | data_entries_collection_destroy | return; | no test yet
+src/dataset.c | data_entries_encode | } else if (entries_collection[i]->size > INT_MAX - encoded_entries_size) { | no test yet
+src/dataset.c | data_entries_encode | failed = 1; | no test yet
+src/dataset.c | dataset_encode | if (encoded_row == NULL || dataset_append_row(encoded_dataset, encoded_row) != 0) { | no test yet
