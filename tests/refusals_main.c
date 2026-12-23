@@ -87,12 +87,18 @@ static void refuse_calls(void) {
   print_refusal("dataset_append_row() to a full dataset", status != 0);
   data_row_destroy(row);
 
-  data_entry_print_int(NULL);
-  data_entry_print_string(NULL);
-  data_entry_print_vector(NULL);
-  data_entries_print(NULL, data_entry_print_int);
-  dataset_print(NULL, data_entry_print_int);
-  dataset_print(data, NULL);
+  status = data_entry_print_int(NULL);
+  print_refusal("data_entry_print_int() without an entry", status);
+  status = data_entry_print_string(NULL);
+  print_refusal("data_entry_print_string() without an entry", status);
+  status = data_entry_print_vector(NULL);
+  print_refusal("data_entry_print_vector() without an entry", status);
+  status = data_entries_print(NULL, data_entry_print_int);
+  print_refusal("data_entries_print() without a collection", status);
+  status = dataset_print(NULL, data_entry_print_int);
+  print_refusal("dataset_print() without a dataset", status);
+  status = dataset_print(data, NULL);
+  print_refusal("dataset_print() without a function", status);
   dataset_destroy(data);
 }
 

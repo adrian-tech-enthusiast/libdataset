@@ -11,27 +11,26 @@
  * Encodes a dataset of additions in three steps, and prints each step.
  *
  * @return int
- *   EXIT_SUCCESS when every step was made, otherwise EXIT_FAILURE.
+ *   EXIT_SUCCESS when every step was made and printed, otherwise EXIT_FAILURE.
  */
 static int print_additions(void) {
   // A character's place in this list is its number.
   const char tokens[] = "0123456789+ ";
   const int tokens_size = (int)strlen(tokens);
-  // A step without the one before it gives NULL, so the last one shows them all.
+  // A step without the one before it gives NULL, and NULL can't be printed.
   struct dataset *additions = create_additions();
   struct dataset *texts = dataset_string_encode(additions);
   struct dataset *numbers = dataset_int_encode(texts, tokens, tokens_size);
   struct dataset *vectors = dataset_one_hot_encode(numbers, tokens_size);
-  const int is_encoded = (vectors != NULL);
-  dataset_print(additions, data_entry_print_int);
-  dataset_print(texts, data_entry_print_string);
-  dataset_print(numbers, data_entry_print_int);
-  dataset_print(vectors, data_entry_print_vector);
+  int status = dataset_print(additions, data_entry_print_int);
+  status += dataset_print(texts, data_entry_print_string);
+  status += dataset_print(numbers, data_entry_print_int);
+  status += dataset_print(vectors, data_entry_print_vector);
   dataset_destroy(additions);
   dataset_destroy(texts);
   dataset_destroy(numbers);
   dataset_destroy(vectors);
-  return (is_encoded == 1) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return (status == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 /**

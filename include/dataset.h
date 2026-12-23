@@ -2,6 +2,16 @@
 #define DATASET_H
 
 /**
+ * What holds for all functions:
+ *
+ * - The memory comes from liballocator. What a function gives goes back with the
+ *   destroy function of its type, never with free().
+ * - Only the functions whose names say so print something, and only the data. A
+ *   function that fails says so with what it returns, and its comment names
+ *   everything that it refuses.
+ */
+
+/**
  * Represents a single data entry in the dataset.
  *
  * This structure is a generic container that can hold any type of data
@@ -255,8 +265,11 @@ int dataset_append_row(struct dataset *data, struct data_row *row);
  *
  * @param const struct data_entry *entry
  *   A pointer to the data entry containing the integer value to print.
+ *
+ * @return int
+ *   0 on success. 1 when the entry or its value is NULL, and nothing is printed then.
  */
-void data_entry_print_int(const struct data_entry *entry);
+int data_entry_print_int(const struct data_entry *entry);
 
 /**
  * Prints the string value stored in a data entry.
@@ -266,8 +279,11 @@ void data_entry_print_int(const struct data_entry *entry);
  *
  * @param const struct data_entry *entry
  *   A pointer to the data entry containing the string value to print.
+ *
+ * @return int
+ *   0 on success. 1 when the entry or its value is NULL, and nothing is printed then.
  */
-void data_entry_print_string(const struct data_entry *entry);
+int data_entry_print_string(const struct data_entry *entry);
 
 /**
  * Prints the contents of a vector stored in a data entry.
@@ -277,8 +293,11 @@ void data_entry_print_string(const struct data_entry *entry);
  *
  * @param const struct data_entry *entry
  *   A pointer to the data entry containing the vector to print.
+ *
+ * @return int
+ *   0 on success. 1 when the entry or its value is NULL, and nothing is printed then.
  */
-void data_entry_print_vector(const struct data_entry *entry);
+int data_entry_print_vector(const struct data_entry *entry);
 
 /**
  * Prints the contents of a collection of data entries.
@@ -286,14 +305,23 @@ void data_entry_print_vector(const struct data_entry *entry);
  * This function will iterate over each data entry in the collection and
  * call the provided print function to display the content of each entry.
  * A slot without an entry is left out, and a comma and a space stand between two
- * printed entries.
+ * printed entries. The place of an entry that print_entry refuses stays empty, and
+ * the function goes on with the next one.
+ *
+ * What the output itself refuses shows in ferror(stdout), as after printf(). This
+ * holds for all print functions.
  *
  * @param const struct data_entries *entries
  *   A pointer to the collection of data entries to be printed.
- * @param void (*print_entry)(const struct data_entry *)
- *   Function pointer to a function that prints a single data entry.
+ * @param int (*print_entry)(const struct data_entry *)
+ *   Function pointer to a function that prints a single data entry. It returns 0
+ *   when the entry was printed, otherwise another number.
+ *
+ * @return int
+ *   0 when every entry was printed. 1 when print_entry refused one of them, and also
+ *   when a pointer is NULL; nothing is printed then.
  */
-void data_entries_print(const struct data_entries *entries, void (*print_entry)(const struct data_entry *));
+int data_entries_print(const struct data_entries *entries, int (*print_entry)(const struct data_entry *));
 
 /**
  * Prints the contents of the dataset in a formatted manner.
@@ -303,12 +331,19 @@ void data_entries_print(const struct data_entries *entries, void (*print_entry)(
  * Dataset: # rows <size>.
  * Row #<row_index>: Input [<input_1>, <input_2>] - Output [<output>]
  *
+ * The brackets of a row without inputs or without outputs stay empty.
+ *
  * @param const struct dataset *data
  *   A pointer to the dataset to be printed.
- * @param void (*print_entry)(const struct data_entry *)
- *   Function pointer to a function that prints a data entry.
+ * @param int (*print_entry)(const struct data_entry *)
+ *   Function pointer to a function that prints a data entry, as for
+ *   data_entries_print().
+ *
+ * @return int
+ *   0 when every entry was printed. 1 when print_entry refused one of them; the
+ *   others are printed. 1 also when a pointer is NULL, and nothing is printed then.
  */
-void dataset_print(const struct dataset *data, void (*print_entry)(const struct data_entry *));
+int dataset_print(const struct dataset *data, int (*print_entry)(const struct data_entry *));
 
 /**
  * Encodes each data entry in the given dataset using a specified encoding function,

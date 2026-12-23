@@ -74,41 +74,42 @@ void data_entry_destroy(struct data_entry *entry) {
 }
 
 /** {@inheritdoc} */
-void data_entry_print_int(const struct data_entry *entry) {
+int data_entry_print_int(const struct data_entry *entry) {
+  // Without an entry or its value, there is nothing to print.
   if (entry == NULL || entry->data == NULL) {
-    // Handle cases where the entry or its value is NULL.
-    printf("Invalid data entry.\n");
-    return;
+    return 1;
   }
   // Dereference the value to print it as an integer.
-  int value = *(int *)entry->data;
+  const int value = *(const int *)entry->data;
   // Print the integer value stored in the data_entry.
   printf("%d", value);
+  return 0;
 }
 
 /** {@inheritdoc} */
-void data_entry_print_string(const struct data_entry *entry) {
+int data_entry_print_string(const struct data_entry *entry) {
+  // Without an entry or its value, there is nothing to print.
   if (entry == NULL || entry->data == NULL) {
-    // Handle cases where the entry or its value is NULL.
-    printf("Invalid data entry.\n");
-    return;
+    return 1;
   }
   // Retrieve the value from the entry, assuming it's a string
-  char *value = (char *)entry->data;
+  const char *value = entry->data;
   // Print the string value stored in the data_entry.
   printf("'%s'", value);
+  return 0;
 }
 
 /** {@inheritdoc} */
-void data_entry_print_vector(const struct data_entry *entry) {
+int data_entry_print_vector(const struct data_entry *entry) {
+  // Without an entry or its value, there is nothing to print.
   if (entry == NULL || entry->data == NULL) {
-    printf("Invalid data entry.\n");
-    return;
+    return 1;
   }
-  // Cast the data to a vector
-  struct vector *vector_object = (struct vector *)entry->data;
+  // Retrieve the value from the entry, assuming it's a vector.
+  const struct vector *vector_object = entry->data;
   // Print the vector.
   vector_print(vector_object);
+  return 0;
 }
 
 /** {@inheritdoc} */
@@ -166,24 +167,29 @@ void data_entries_destroy(struct data_entries *entries) {
 }
 
 /** {@inheritdoc} */
-void data_entries_print(const struct data_entries *entries, void (*print_entry)(const struct data_entry *)) {
+int data_entries_print(const struct data_entries *entries, int (*print_entry)(const struct data_entry *)) {
+  // Without entries or a function that prints one, there is nothing to print.
   if (entries == NULL || print_entry == NULL) {
-    // No action needed if entries or print_entry is NULL.
-    return;
+    return 1;
   }
   // Iterate over each data_entry and print it using the provided print function.
   int printed_entries = 0;
+  int status = 0;
   for (int i = 0; i < entries->size; i++) {
     if (entries->entries[i] != NULL) {
       // Print a comma and space when an entry was printed before.
       if (printed_entries > 0) {
         printf(", ");
       }
-      // Print the current data_entry.
-      print_entry(entries->entries[i]);
+      // Print the current data_entry. The place of one that can't be printed
+      // stays empty, and the caller learns it from the status.
+      if (print_entry(entries->entries[i]) != 0) {
+        status = 1;
+      }
       printed_entries++;
     }
   }
+  return status;
 }
 
 /** {@inheritdoc} */
@@ -260,33 +266,57 @@ void dataset_destroy(struct dataset *data) {
   allocator_free(data);
 }
 
+/**
+ * Prints one collection of a row between brackets.
+ *
+ * @param const struct data_entries *entries
+ *   The collection. A row may have none, and the brackets stay empty then.
+ * @param int (*print_entry)(const struct data_entry *)
+ *   The function that prints a single data entry.
+ *
+ * @return int
+ *   0 when every entry was printed, otherwise 1.
+ */
+static int print_row_entries(const struct data_entries *entries, int (*print_entry)(const struct data_entry *)) {
+  int status = 0;
+  printf("[");
+  if (entries != NULL) {
+    status = data_entries_print(entries, print_entry);
+  }
+  printf("]");
+  return status;
+}
+
 /** {@inheritdoc} */
-void dataset_print(const struct dataset *data, void (*print_entry)(const struct data_entry *)) {
-  // Check if the dataset pointer is NULL.
-  if (data == NULL) {
-    printf("Dataset is NULL.\n");
-    return;
+int dataset_print(const struct dataset *data, int (*print_entry)(const struct data_entry *)) {
+  // Without a dataset or a function that prints an entry, print nothing at all.
+  if (data == NULL || print_entry == NULL) {
+    return 1;
   }
   // Print a header for the dataset.
   printf("-----------------------------------------------\n");
   // Print the number of rows in the dataset.
   printf("Dataset: # rows %d.\n", data->size);
   // Initialize a pointer to iterate over the rows.
-  struct data_row *current = data->iterator;
+  const struct data_row *current = data->iterator;
   // Initialize a counter for row numbers.
   int row_number = 1;
+  int status = 0;
   // Iterate over each row in the dataset.
   while (current != NULL) {
     // Print the current row number.
     printf("Row #%d: ", row_number);
     // Print the input values for the current row.
-    printf("Input [");
-    data_entries_print(current->inputs, print_entry);
-    printf("]");
+    printf("Input ");
+    if (print_row_entries(current->inputs, print_entry) != 0) {
+      status = 1;
+    }
     // Print the output values for the current row.
-    printf(" - Output [");
-    data_entries_print(current->outputs, print_entry);
-    printf("]\n");
+    printf(" - Output ");
+    if (print_row_entries(current->outputs, print_entry) != 0) {
+      status = 1;
+    }
+    printf("\n");
     // Move to the next row.
     current = current->next;
     // Increment the row number counter.
@@ -294,6 +324,7 @@ void dataset_print(const struct dataset *data, void (*print_entry)(const struct 
   }
   // Print a footer for the dataset.
   printf("-----------------------------------------------\n");
+  return status;
 }
 
 /** {@inheritdoc} */
