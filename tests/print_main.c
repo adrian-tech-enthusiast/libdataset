@@ -260,10 +260,14 @@ static int print_vector_entry_cases(void) {
     fprintf(stderr, "data_entry_print_vector: the test vector could not be created.\n");
     return EXIT_FAILURE;
   }
-  // Set the vector's values, one per line.
-  vector_set(vector_value, 0, 1.0);
-  vector_set(vector_value, 1, 2.0);
-  vector_set(vector_value, 2, 3.0);
+  // Set the vector's values: 1, 2 and 3.
+  for (int i = 0; i < 3; i++) {
+    if (vector_set(vector_value, i, i + 1.0) == NULL) {
+      vector_destroy(vector_value);
+      fprintf(stderr, "data_entry_print_vector: the value %d could not be set.\n", i);
+      return EXIT_FAILURE;
+    }
+  }
   // Create the entry over the vector: the entry takes it over.
   struct data_entry *entry = data_entry_create(vector_value);
   if (entry == NULL) {

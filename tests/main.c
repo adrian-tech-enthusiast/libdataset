@@ -24,14 +24,11 @@ int main(int argc, char const *argv[]) {
     // Unit tests failed.
     return EXIT_FAILURE;
   }
-  // Generate a dataset with random additions.
-  int count = 10;
-  int min = 10;
-  int max = 40;
-  struct dataset *int_dataset = random_generate_additions(count, min, max);
-  // Check the generated dataset.
+  // Create a dataset of additions.
+  struct dataset *int_dataset = create_additions();
+  // Check the dataset.
   if (int_dataset == NULL) {
-    printf("The integer dataset could not be generated.\n");
+    printf("The integer dataset could not be created.\n");
     return EXIT_FAILURE;
   }
   // Print the integer dataset.
