@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -204,11 +205,13 @@ static int check_encoding(const char *name, const struct dataset *raw_dataset, s
     } else {
       allocator_counter_fail_from(counter, i / 2 + 1);
     }
+    errno = 0;
     encoded_dataset = encode(raw_dataset);
+    const int reason = errno;
     allocator_counter_fail_none(counter);
     const size_t block_count = allocator_counter_blocks(counter);
-    if (encoded_dataset != NULL || block_count != earlier_block_count) {
-      printf("  Allocation %zu fails: %zu blocks are there instead of %zu.\n", i / 2 + 1, block_count, earlier_block_count);
+    if (encoded_dataset != NULL || reason != ENOMEM || block_count != earlier_block_count) {
+      printf("  Allocation %zu fails: the reason is %d, and %zu blocks are there instead of %zu.\n", i / 2 + 1, reason, block_count, earlier_block_count);
       is_right = 0;
     }
     dataset_destroy(encoded_dataset);

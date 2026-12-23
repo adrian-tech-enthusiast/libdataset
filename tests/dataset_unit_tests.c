@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -215,7 +216,8 @@ static struct dataset *create_test_string_dataset(const char *const *input_value
  *   Unused by this encoder.
  *
  * @return struct data_entries*
- *   The encoded entry in a new collection, or NULL on failure.
+ *   The encoded entry in a new collection. NULL with EDOM in errno, which the
+ *   library never uses, when the entry has no value; NULL without memory.
  */
 static struct data_entries *encode_entry_add_one(const struct data_entry *entry, const char *tokens, int tokens_size) {
   // This encoder needs neither the tokens nor their size.
@@ -223,10 +225,11 @@ static struct data_entries *encode_entry_add_one(const struct data_entry *entry,
   (void)tokens_size;
   // Check the entry, as the library's encoders do.
   if (entry == NULL || entry->data == NULL) {
+    errno = EDOM;
     return NULL;
   }
   // Read the integer value the entry holds.
-  int value = *(int *)entry->data;
+  const int value = *(const int *)entry->data;
   // Create the collection for the encoded entry.
   struct data_entries *encoded_entries = data_entries_create(1);
   if (encoded_entries == NULL) {
@@ -1049,8 +1052,9 @@ static int check_encoded_dataset_row(struct data_row *encoded_row) {
  */
 static int check_encode_refuses_null(void) {
   int exit_status = EXIT_SUCCESS;
-  if (dataset_encode(NULL, NULL, 0, &encode_entry_add_one) != NULL) {
-    printf("[Failed] dataset_encode(NULL, x, x, x) failed: expected NULL.\n");
+  errno = 0;
+  if (dataset_encode(NULL, NULL, 0, &encode_entry_add_one) != NULL || errno != EINVAL) {
+    printf("[Failed] dataset_encode(NULL, x, x, x) failed: expected NULL and EINVAL.\n");
     exit_status = EXIT_FAILURE;
   } else {
     printf("[Passed] dataset_encode(NULL, x, x, x) is NULL.\n");
@@ -1062,8 +1066,9 @@ static int check_encode_refuses_null(void) {
     printf("[Failed] dataset_encode(): the test dataset could not be created.\n");
     return EXIT_FAILURE;
   }
-  if (dataset_encode(data, NULL, 0, NULL) != NULL) {
-    printf("[Failed] dataset_encode(x, x, x, NULL) failed: expected NULL.\n");
+  errno = 0;
+  if (dataset_encode(data, NULL, 0, NULL) != NULL || errno != EINVAL) {
+    printf("[Failed] dataset_encode(x, x, x, NULL) failed: expected NULL and EINVAL.\n");
     exit_status = EXIT_FAILURE;
   } else {
     printf("[Passed] dataset_encode(x, x, x, NULL) is NULL.\n");
@@ -1100,9 +1105,10 @@ static int check_encode_refuses_incomplete_rows(void) {
       data_entries_destroy(data->iterator->outputs);
       data->iterator->outputs = NULL;
     }
+    errno = 0;
     struct dataset *encoded_dataset = dataset_encode(data, NULL, 0, &encode_entry_add_one);
-    if (encoded_dataset != NULL) {
-      printf("[Failed] dataset_encode() of a row with %s failed: expected NULL.\n", names[i]);
+    if (encoded_dataset != NULL || errno != EINVAL) {
+      printf("[Failed] dataset_encode() of a row with %s failed: expected NULL and EINVAL.\n", names[i]);
       exit_status = EXIT_FAILURE;
     } else {
       printf("[Passed] dataset_encode() of a row with %s is NULL.\n", names[i]);
@@ -1611,9 +1617,10 @@ static int check_one_hot_out_of_range_value(void) {
       printf("[Failed] dataset_one_hot_encode(): the test dataset could not be created.\n");
       return EXIT_FAILURE;
     }
+    errno = 0;
     struct dataset *one_hot_dataset = dataset_one_hot_encode(int_dataset, token_counts[i]);
-    if (one_hot_dataset != NULL) {
-      printf("[Failed] dataset_one_hot_encode() of %d over %d tokens failed: expected NULL.\n", values[i], token_counts[i]);
+    if (one_hot_dataset != NULL || errno != EINVAL) {
+      printf("[Failed] dataset_one_hot_encode() of %d over %d tokens failed: expected NULL and EINVAL.\n", values[i], token_counts[i]);
       exit_status = EXIT_FAILURE;
     } else {
       printf("[Passed] dataset_one_hot_encode() of %d over %d tokens is NULL.\n", values[i], token_counts[i]);
@@ -1709,7 +1716,7 @@ static int run_dataset_one_hot_encode_unit_tests(void) {
  *   What dataset_int_encode() returns.
  */
 static struct dataset *encode_with_digits(const struct dataset *string_dataset) {
-  char digits[] = "0123456789";
+  const char digits[] = "0123456789";
   int digit_count = (int)strlen(digits);
   return dataset_int_encode(string_dataset, digits, digit_count);
 }
@@ -1728,6 +1735,19 @@ static struct dataset *encode_over_three_tokens(const struct dataset *int_datase
 }
 
 /**
+ * Encode a dataset of integers with the encoder of these tests.
+ *
+ * @param const struct dataset *int_dataset
+ *   The dataset to encode.
+ *
+ * @return struct dataset*
+ *   What dataset_encode() returns.
+ */
+static struct dataset *encode_with_own_function(const struct dataset *int_dataset) {
+  return dataset_encode(int_dataset, NULL, 0, encode_entry_add_one);
+}
+
+/**
  * Check that an encoder refuses a dataset in which an entry lacks its value, and
  * then one in which the whole entry is missing.
  *
@@ -1737,11 +1757,13 @@ static struct dataset *encode_over_three_tokens(const struct dataset *int_datase
  *   A dataset of one row, whose first input is taken away. It is destroyed.
  * @param struct dataset *(*encode)(const struct dataset *)
  *   The encoder.
+ * @param int expected_reason
+ *   What errno has to hold after each refusal.
  *
  * @return int
  *   Returns EXIT_SUCCESS if both are refused, otherwise EXIT_FAILURE.
  */
-static int check_encoder_refuses_missing_entries(const char *encoder_name, struct dataset *raw_dataset, struct dataset *(*encode)(const struct dataset *)) {
+static int check_encoder_refuses_missing_entries(const char *encoder_name, struct dataset *raw_dataset, struct dataset *(*encode)(const struct dataset *), int expected_reason) {
   const char *names[] = {"an entry without a value", "a slot without an entry"};
   int exit_status = EXIT_SUCCESS;
   if (raw_dataset == NULL) {
@@ -1757,9 +1779,10 @@ static int check_encoder_refuses_missing_entries(const char *encoder_name, struc
       data_entry_destroy(*first_slot);
       *first_slot = NULL;
     }
+    errno = 0;
     struct dataset *encoded_dataset = encode(raw_dataset);
-    if (encoded_dataset != NULL) {
-      printf("[Failed] %s() with %s failed: expected NULL.\n", encoder_name, names[i]);
+    if (encoded_dataset != NULL || errno != expected_reason) {
+      printf("[Failed] %s() with %s failed: expected NULL and the reason %d.\n", encoder_name, names[i], expected_reason);
       exit_status = EXIT_FAILURE;
     } else {
       printf("[Passed] %s() with %s is NULL.\n", encoder_name, names[i]);
@@ -1771,50 +1794,42 @@ static int check_encoder_refuses_missing_entries(const char *encoder_name, struc
 }
 
 /**
- * Check that dataset_int_encode() gives -1 for each character that isn't in the
- * tokens, and for every character when there are no tokens.
+ * Check that dataset_int_encode() refuses a character that isn't in the tokens,
+ * and every character when there are no tokens.
  *
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
 static int check_int_encode_unknown_characters(void) {
-  // The third character stands behind the two that count.
-  char tokens[] = "01x";
-  const char *names[] = {"a character outside the tokens", "a token count of 0", "missing tokens"};
-  char *token_sets[] = {tokens, tokens, NULL};
-  const int token_counts[] = {2, 0, 2};
-  const int expected[][3] = {{0, -1, 1}, {-1, -1, -1}, {-1, -1, -1}};
+  // The third character stands behind the two that count, except in the last case.
+  const char tokens[] = "01x";
+  const char *names[] = {"a character outside the tokens", "a token count of 0", "missing tokens", "all characters among the tokens"};
+  const char *token_sets[] = {tokens, tokens, NULL, tokens};
+  const int token_counts[] = {2, 0, 2, 3};
+  const int reasons[] = {EINVAL, EINVAL, EINVAL, 0};
   const char *strings[] = {"0x1"};
   struct dataset *string_dataset = create_test_string_dataset(strings, 1, "0");
   int exit_status = EXIT_SUCCESS;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
+    errno = 0;
     struct dataset *encoded_dataset = dataset_int_encode(string_dataset, token_sets[i], token_counts[i]);
-    if (encoded_dataset == NULL || encoded_dataset->iterator->inputs->size != 3) {
-      printf("[Failed] dataset_int_encode() with %s failed: expected 3 entries.\n", names[i]);
-      dataset_destroy(encoded_dataset);
-      exit_status = EXIT_FAILURE;
-      continue;
-    }
-    // Compare the three numbers.
-    int wrong_count = 0;
-    for (int j = 0; j < 3; j++) {
-      const int *number = (const int *)encoded_dataset->iterator->inputs->entries[j]->data;
-      wrong_count += (*number != expected[i][j]);
-    }
-    if (wrong_count > 0) {
-      printf("[Failed] dataset_int_encode() with %s failed: %d of 3 numbers are wrong.\n", names[i], wrong_count);
+    const int reason = errno;
+    const int is_encoded = (encoded_dataset != NULL);
+    const int must_be_encoded = (reasons[i] == 0);
+    dataset_destroy(encoded_dataset);
+    if (is_encoded != must_be_encoded || reason != reasons[i]) {
+      printf("[Failed] dataset_int_encode() with %s: encoded %d, reason %d; expected %d and %d.\n", names[i], is_encoded, reason, must_be_encoded, reasons[i]);
       exit_status = EXIT_FAILURE;
     } else {
-      printf("[Passed] dataset_int_encode() with %s gives -1 for it.\n", names[i]);
+      printf("[Passed] dataset_int_encode() with %s is %s.\n", names[i], (must_be_encoded == 1) ? "encoded" : "refused");
     }
-    dataset_destroy(encoded_dataset);
   }
   dataset_destroy(string_dataset);
   return exit_status;
 }
 
 /**
- * Check what the three encoders do with entries that they can't encode.
+ * Check what the encoders do with entries that they can't encode.
  *
  * @return int
  *   Returns EXIT_SUCCESS if all checks pass, otherwise EXIT_FAILURE.
@@ -1828,13 +1843,18 @@ static int run_encoder_refusals_unit_tests(void) {
   struct dataset *number_dataset = create_test_dataset(numbers, 2, 0);
   struct dataset *index_dataset = create_test_dataset(numbers, 2, 0);
   int exit_status = EXIT_SUCCESS;
-  if (check_encoder_refuses_missing_entries("dataset_int_encode", string_dataset, encode_with_digits) == EXIT_FAILURE) {
+  if (check_encoder_refuses_missing_entries("dataset_int_encode", string_dataset, encode_with_digits, EINVAL) == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
-  if (check_encoder_refuses_missing_entries("dataset_string_encode", number_dataset, dataset_string_encode) == EXIT_FAILURE) {
+  if (check_encoder_refuses_missing_entries("dataset_string_encode", number_dataset, dataset_string_encode, EINVAL) == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
-  if (check_encoder_refuses_missing_entries("dataset_one_hot_encode", index_dataset, encode_over_three_tokens) == EXIT_FAILURE) {
+  if (check_encoder_refuses_missing_entries("dataset_one_hot_encode", index_dataset, encode_over_three_tokens, EINVAL) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  // With a function of the caller, the reason is the one that it left.
+  struct dataset *own_dataset = create_test_dataset(numbers, 2, 0);
+  if (check_encoder_refuses_missing_entries("dataset_encode", own_dataset, encode_with_own_function, EDOM) == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
   if (check_int_encode_unknown_characters() == EXIT_FAILURE) {
