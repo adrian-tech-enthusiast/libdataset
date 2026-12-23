@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <limits.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -328,6 +329,20 @@ int dataset_append_row(struct dataset *data, struct data_row *row) {
 }
 
 /**
+ * Says why an encoder fails.
+ *
+ * @param int reason
+ *   The reason, a value of errno.
+ *
+ * @return struct data_entries*
+ *   NULL, for the encoder to return.
+ */
+static struct data_entries *fail_encoding(int reason) {
+  errno = reason;
+  return NULL;
+}
+
+/**
  * Finds the index of a token in the tokens array.
  *
  * @param char token
@@ -373,39 +388,44 @@ static int find_token_index(char token, const char *tokens, int tokens_size) {
  *
  * @return struct data_entries*
  *   A pointer to the newly created `data_entries` structure containing the integer representations
- *   of the string, or NULL if encoding fails.
+ *   of the string. NULL with the reason in errno when the string is missing or too long,
+ *   a character isn't among the tokens, or the memory is missing.
  */
 static struct data_entries *data_entry_int_encode(const struct data_entry *entry, const char *tokens, int tokens_size) {
   // Check if the input data entry is NULL or does not contain a value.
   if (entry == NULL || entry->data == NULL) {
-    return NULL;
+    return fail_encoding(EINVAL);
   }
   // Cast the data entry value to a string.
-  char *string_value = (char *)entry->data;
+  const char *string_value = entry->data;
   // Keep the string's length in a size_t, the type strlen() returns.
   size_t length = strlen(string_value);
   // The encoded collection holds one entry per character, and a collection's
   // size is an int: refuse a string whose length does not fit an int, before
   // the count converts into a wrong or negative one.
   if (length > (size_t)INT_MAX) {
-    return NULL;
+    return fail_encoding(ERANGE);
   }
   // The length fits an int now: convert it for the collection's size.
   int collection_size = (int)length;
   // Create a new data_entries structure to hold the encoded integer values.
   struct data_entries *encoded_entries = data_entries_create(collection_size);
   if (encoded_entries == NULL) {
-    // Data entries creation failed.
-    return NULL;
+    return fail_encoding(ENOMEM);
   }
   // Encode each character in the string.
   for (size_t j = 0; j < length; j++) {
-    int index = find_token_index(string_value[j], tokens, tokens_size);
+    const int index = find_token_index(string_value[j], tokens, tokens_size);
+    // A character outside the tokens has no number.
+    if (index < 0) {
+      data_entries_destroy(encoded_entries);
+      return fail_encoding(EINVAL);
+    }
     encoded_entries->entries[j] = data_entry_create_int(index);
     if (encoded_entries->entries[j] == NULL) {
       // Memory ran out: destroy the entries created so far.
       data_entries_destroy(encoded_entries);
-      return NULL;
+      return fail_encoding(ENOMEM);
     }
   }
   // Return the populated data_entries structure.
@@ -426,7 +446,8 @@ static struct data_entries *data_entry_int_encode(const struct data_entry *entry
  *   The number of tokens in the tokens array.
  *
  * @return struct data_entries*
- *   A new data entry containing the string representation of the integer, or NULL on failure.
+ *   A new data entry containing the string representation of the integer. NULL with the
+ *   reason in errno when the integer or the memory is missing.
  */
 static struct data_entries *data_entry_string_encode(const struct data_entry *entry, const char *tokens, int tokens_size) {
   // This encoder needs neither the tokens nor their size.
@@ -434,23 +455,21 @@ static struct data_entries *data_entry_string_encode(const struct data_entry *en
   (void)tokens_size;
   // Check if the input data entry is NULL or if it does not contain a value.
   if (entry == NULL || entry->data == NULL) {
-    return NULL;
+    return fail_encoding(EINVAL);
   }
   // Retrieve the integer value from the data entry.
-  int int_value = *((int *)entry->data);
+  const int int_value = *(const int *)entry->data;
   // Convert the integer value to a string representation.
   char *string_value = st_itos(int_value);
-  // Check if the conversion was successful.
+  // Every int has a text, so only the memory can be missing.
   if (string_value == NULL) {
-    // Return NULL to indicate failure in conversion.
-    return NULL;
+    return fail_encoding(ENOMEM);
   }
   // Create a new data_entries structure to hold the encoded string values.
   struct data_entries *encoded_entries = data_entries_create(1);
   if (encoded_entries == NULL) {
-    // Data entries creation failed.
     allocator_free(string_value);
-    return NULL;
+    return fail_encoding(ENOMEM);
   }
   // Add the string value to the encoded entries.
   encoded_entries->entries[0] = data_entry_create(string_value);
@@ -458,7 +477,7 @@ static struct data_entries *data_entry_string_encode(const struct data_entry *en
     // Memory ran out: the string belongs to no entry, so free it here.
     allocator_free(string_value);
     data_entries_destroy(encoded_entries);
-    return NULL;
+    return fail_encoding(ENOMEM);
   }
   // Return the populated data_entries structure.
   return encoded_entries;
@@ -497,25 +516,26 @@ static void data_entry_destroy_vector_value(void *value) {
  *
  * @return struct data_entries*
  *   A pointer to the newly created `data_entries` structure containing the one-hot encoded values,
- *   or NULL if encoding fails.
+ *   or NULL with the reason in errno when the integer is missing, or has no place among
+ *   the tokens, or the memory is missing.
  */
 static struct data_entries *data_entry_one_hot_encode(const struct data_entry *entry, const char *tokens, int tokens_size) {
   // One-hot encoding needs the tokens' size but not the tokens themselves.
   (void)tokens;
   // Validate input parameters.
   if (entry == NULL || entry->data == NULL || tokens_size <= 0) {
-    return NULL;
+    return fail_encoding(EINVAL);
   }
   // Cast the data entry value to an integer.
-  int value = *(int *)entry->data;
+  const int value = *(const int *)entry->data;
   // Ensure the integer value is within the valid range for one-hot encoding.
   if (value < 0 || value >= tokens_size) {
-    return NULL;
+    return fail_encoding(EINVAL);
   }
   // Create a vector to hold the one-hot encoded values.
   struct vector *one_hot_vector = vector_create(tokens_size);
   if (one_hot_vector == NULL) {
-    return NULL;
+    return fail_encoding(ENOMEM);
   }
   // Initialize the vector with the one-hot encoded representation.
   for (int index = 0; index < tokens_size; index++) {
@@ -527,15 +547,15 @@ static struct data_entries *data_entry_one_hot_encode(const struct data_entry *e
   struct data_entries *encoded_entries = data_entries_create(1);
   if (encoded_entries == NULL) {
     vector_destroy(one_hot_vector);
-    return NULL;
+    return fail_encoding(ENOMEM);
   }
   // Create a new `data_entry` for the vector and add it to the `data_entries` structure.
   encoded_entries->entries[0] = data_entry_create(one_hot_vector);
   if (encoded_entries->entries[0] == NULL) {
-    // Clean up and return NULL if memory allocation fails.
+    // The vector belongs to no entry yet, so destroy it here.
     data_entries_destroy(encoded_entries);
     vector_destroy(one_hot_vector);
-    return NULL;
+    return fail_encoding(ENOMEM);
   }
   // The entry takes the vector over, so it must free the vector and its items
   // on destroy: point destroy_value at the adapter that calls vector_destroy().
@@ -586,6 +606,42 @@ static void data_entries_collection_destroy(struct data_entries **entries_collec
 }
 
 /**
+ * Encodes each entry of a collection into a collection of its own.
+ *
+ * It stops at the first entry that fails, so that errno keeps the reason.
+ *
+ * @param const struct data_entries *raw_entries
+ *   The raw data entries to be encoded.
+ * @param const char *tokens
+ *   The array of tokens used for encoding.
+ * @param int tokens_size
+ *   The size of the tokens array.
+ * @param struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)
+ *   The function used to encode individual data entries.
+ * @param struct data_entries **entries_collection
+ *   Receives the encoded collections, one for each raw entry.
+ *
+ * @return int
+ *   The number of all encoded entries, or -1 with the reason in errno.
+ */
+static int encode_each_entry(const struct data_entries *raw_entries, const char *tokens, int tokens_size, struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int), struct data_entries **entries_collection) {
+  int encoded_entries_size = 0;
+  for (int i = 0; i < raw_entries->size; i++) {
+    entries_collection[i] = encode_entry(raw_entries->entries[i], tokens, tokens_size);
+    if (entries_collection[i] == NULL) {
+      return -1;
+    }
+    // Each part fits an int, but their total may not.
+    if (entries_collection[i]->size > INT_MAX - encoded_entries_size) {
+      errno = ERANGE;
+      return -1;
+    }
+    encoded_entries_size += entries_collection[i]->size;
+  }
+  return encoded_entries_size;
+}
+
+/**
  * Encodes a data entries by transforming its entries using a provided encoding function.
  *
  * @param const struct data_entries *raw_entries
@@ -598,61 +654,44 @@ static void data_entries_collection_destroy(struct data_entries **entries_collec
  *   The function used to encode individual data entries.
  *
  * @return struct data_entries*
- *   A new data entries containing the encoded values, or NULL on failure.
+ *   A new data entries containing the encoded values, or NULL with the reason in errno.
  */
 static struct data_entries *data_entries_encode(const struct data_entries *raw_entries, const char *tokens, int tokens_size, struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)) {
-  // A row may have no collection here; there is nothing to encode then.
+  // Every row needs both collections.
   if (raw_entries == NULL) {
-    return NULL;
+    return fail_encoding(EINVAL);
   }
   // An empty collection stays empty.
   if (raw_entries->size == 0) {
-    return data_entries_create(0);
+    struct data_entries *empty_entries = data_entries_create(0);
+    return (empty_entries == NULL) ? fail_encoding(ENOMEM) : empty_entries;
   }
   // Allocate memory for an array of encoded entries.
   struct data_entries **entries_collection = data_entries_collection_create(raw_entries->size);
   if (entries_collection == NULL) {
-    // Memory allocation failed.
-    return NULL;
+    return fail_encoding(ENOMEM);
   }
-  // Track the size of encoded entries and encoding success.
-  int encoded_entries_size = 0;
-  int failed = 0;
-  // Encode each entry in the raw_entries.
-  for (int i = 0; i < raw_entries->size; i++) {
-    entries_collection[i] = encode_entry(raw_entries->entries[i], tokens, tokens_size);
-    if (entries_collection[i] == NULL) {
-      failed = 1;
-    } else if (entries_collection[i]->size > INT_MAX - encoded_entries_size) {
-      // Each part fits an int, but their total would not.
-      failed = 1;
-    } else {
-      encoded_entries_size += entries_collection[i]->size;
-    }
-  }
-  // Clean up if encoding failed.
-  if (failed == 1) {
+  const int encoded_entries_size = encode_each_entry(raw_entries, tokens, tokens_size, encode_entry, entries_collection);
+  if (encoded_entries_size < 0) {
+    // Freeing can change errno, and the reason is there.
+    const int reason = errno;
     data_entries_collection_destroy(entries_collection, raw_entries->size);
-    return NULL;
+    return fail_encoding(reason);
   }
   // Create a new data_entries structure for the encoded values.
   struct data_entries *encoded_entries = data_entries_create(encoded_entries_size);
   if (encoded_entries == NULL) {
     data_entries_collection_destroy(entries_collection, raw_entries->size);
-    return NULL;
+    return fail_encoding(ENOMEM);
   }
-  // Populate the encoded_entries structure with encoded values.
+  // Move the encoded entries over. What is left of each collection is its own
+  // array and its structure; destroying it would free the entries too.
   int index = 0;
   for (int j = 0; j < raw_entries->size; j++) {
     for (int k = 0; k < entries_collection[j]->size; k++) {
       encoded_entries->entries[index] = entries_collection[j]->entries[k];
       index++;
     }
-  }
-  // Free the temporary collection of entries: their encoded entries now belong
-  // to the new collection, so free each temporary's own entries array and its
-  // structure; destroying the entries again would free them twice.
-  for (int j = 0; j < raw_entries->size; j++) {
     allocator_free(entries_collection[j]->entries);
     allocator_free(entries_collection[j]);
   }
@@ -674,24 +713,25 @@ static struct data_entries *data_entries_encode(const struct data_entries *raw_e
  *   The function used to encode individual data entries.
  *
  * @return struct data_row*
- *   A new data row containing the encoded values, or NULL on failure.
+ *   A new data row containing the encoded values, or NULL with the reason in errno.
  */
 static struct data_row *data_row_encode(const struct data_row *raw_row, const char *tokens, int tokens_size, struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)) {
   // Create a new data_row for the encoded entries.
   struct data_row *encoded_row = data_row_create();
   if (encoded_row == NULL) {
+    errno = ENOMEM;
     return NULL;
   }
-  // Encode the input data entries.
+  // Encode the input data entries, and then the output data entries.
   encoded_row->inputs = data_entries_encode(raw_row->inputs, tokens, tokens_size, encode_entry);
-  if (encoded_row->inputs == NULL) {
-    data_row_destroy(encoded_row);
-    return NULL;
+  if (encoded_row->inputs != NULL) {
+    encoded_row->outputs = data_entries_encode(raw_row->outputs, tokens, tokens_size, encode_entry);
   }
-  // Encode the output data entries.
-  encoded_row->outputs = data_entries_encode(raw_row->outputs, tokens, tokens_size, encode_entry);
   if (encoded_row->outputs == NULL) {
+    // Freeing can change errno, and the reason is there.
+    const int reason = errno;
     data_row_destroy(encoded_row);
+    errno = reason;
     return NULL;
   }
   // Return the encoded data_row.
@@ -702,25 +742,28 @@ static struct data_row *data_row_encode(const struct data_row *raw_row, const ch
 struct dataset *dataset_encode(const struct dataset *raw_dataset, const char *tokens, int tokens_size, struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)) {
   // Check if the input parameters are NULL or invalid.
   if (raw_dataset == NULL || encode_entry == NULL) {
+    errno = EINVAL;
     return NULL;
   }
   // Create a new dataset to hold the encoded rows.
   struct dataset *encoded_dataset = dataset_create();
   if (encoded_dataset == NULL) {
+    errno = ENOMEM;
     return NULL;
   }
-  // Pointers for traversing the raw and encoded rows.
-  struct data_row *current = raw_dataset->iterator;
-  // Process each row in the raw dataset.
+  // Encode each row, and append it. The new dataset never gets more rows than the
+  // raw one has, and a new row is in no other dataset, so no row is refused.
+  const struct data_row *current = raw_dataset->iterator;
   while (current != NULL) {
-    // Encode the current row and append the row to the encoded dataset.
     struct data_row *encoded_row = data_row_encode(current, tokens, tokens_size, encode_entry);
-    if (encoded_row == NULL || dataset_append_row(encoded_dataset, encoded_row) != 0) {
-      // A row that was refused belongs to no dataset yet.
-      data_row_destroy(encoded_row);
+    if (encoded_row == NULL) {
+      // Freeing can change errno, and the reason is there.
+      const int reason = errno;
       dataset_destroy(encoded_dataset);
+      errno = reason;
       return NULL;
     }
+    (void)dataset_append_row(encoded_dataset, encoded_row);
     // Move cursor to the next row in the dataset.
     current = current->next;
   }

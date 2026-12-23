@@ -319,10 +319,11 @@ void dataset_print(const struct dataset *data, void (*print_entry)(const struct 
  * encodes the data entries, and constructs the new encoded dataset.
  *
  * Every row needs its inputs and its outputs. Either may be an empty collection,
- * which stays empty. The same holds for the three encoders below.
+ * which stays empty. The same holds for the three encoders below. The raw dataset
+ * is never changed.
  *
  * @param const struct dataset *raw_dataset
- *   A pointer to the raw dataset to be encoded. The dataset should not be NULL.
+ *   A pointer to the raw dataset to be encoded.
  * @param const char *tokens
  *   A pointer to the array of tokens used for encoding. This may be NULL if the encoding
  *   function does not require tokens.
@@ -332,12 +333,15 @@ void dataset_print(const struct dataset *data, void (*print_entry)(const struct 
  * @param struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)
  *   A function pointer to the encoding function that transforms individual data entries. This function
  *   should take a data entry, an array of tokens, and the size of the tokens array as input and return
- *   a pointer to the encoded data entries.
+ *   a pointer to the encoded data entries. When it can't encode an entry, it returns NULL and leaves
+ *   the reason in errno. The entry it gets can be NULL.
  *
  * @return struct dataset*
- *   A pointer to the newly created dataset containing the encoded data. Returns NULL if
- *   raw_dataset or encode_entry is NULL, if a row has no inputs or no outputs, or if
- *   any errors occur during encoding or memory allocation failures.
+ *   A pointer to the newly created dataset containing the encoded data, which
+ *   dataset_destroy() frees. NULL with the reason in errno: EINVAL when raw_dataset or
+ *   encode_entry is NULL, or a row has no inputs or no outputs; ERANGE when a row
+ *   would get more than INT_MAX inputs or outputs; ENOMEM when the memory is missing;
+ *   or what encode_entry left there. Encoding stops at the first entry that fails.
  */
 struct dataset *dataset_encode(const struct dataset *raw_dataset, const char *tokens, int tokens_size, struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int));
 
@@ -356,7 +360,10 @@ struct dataset *dataset_encode(const struct dataset *raw_dataset, const char *to
  *   The size of the tokens string.
  *
  * @return struct dataset*
- *   A new dataset containing integer representations of the strings, or NULL if encoding fails.
+ *   A new dataset containing integer representations of the strings. NULL with the
+ *   reason in errno, as for dataset_encode(). It is EINVAL too when an entry has no
+ *   string, or a character isn't among the tokens; so without tokens, only empty
+ *   strings can be encoded.
  */
 struct dataset *dataset_int_encode(const struct dataset *string_dataset, const char *tokens, int tokens_size);
 
@@ -377,8 +384,9 @@ struct dataset *dataset_int_encode(const struct dataset *string_dataset, const c
  *   A pointer to the dataset containing integer values to be converted to strings.
  *
  * @return struct dataset*
- *   A new dataset containing string representations of the integer values, or NULL
- *   if the conversion fails or the input dataset is invalid.
+ *   A new dataset containing string representations of the integer values. NULL with
+ *   the reason in errno, as for dataset_encode(). It is EINVAL too when an entry has
+ *   no integer.
  */
 struct dataset *dataset_string_encode(const struct dataset *int_dataset);
 
@@ -395,7 +403,9 @@ struct dataset *dataset_string_encode(const struct dataset *int_dataset);
  *   The size of the tokens string.
  *
  * @return struct dataset*
- *   A new dataset containing one-hot encoded representations of the integers, or NULL if encoding fails.
+ *   A new dataset containing one-hot encoded representations of the integers. NULL
+ *   with the reason in errno, as for dataset_encode(). It is EINVAL too when an entry
+ *   has no integer, or one below 0 or not below tokens_size.
  */
 struct dataset *dataset_one_hot_encode(const struct dataset *int_encoded_dataset, int tokens_size);
 
