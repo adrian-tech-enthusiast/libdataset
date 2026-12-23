@@ -1,17 +1,23 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <limits.h>
-#include <strutils.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <allocator.h>
 #include <matrixmath.h>
+#include <strutils.h>
 #include "../include/dataset.h"
+
+/**
+ * What the library assumes about the machine. A compiler that has it otherwise
+ * stops here with the message.
+ */
+_Static_assert(INT_MAX <= SIZE_MAX, "libdataset needs a size_t that holds every int: the size of a collection becomes a number of blocks");
 
 /** {@inheritdoc} */
 struct data_entry *data_entry_create(void *value) {
-  // Calculate the size of the data_entry structure.
-  size_t entry_size = sizeof(struct data_entry);
   // Allocate memory for the data entry.
-  struct data_entry *entry = malloc(entry_size);
+  struct data_entry *entry = allocator_allocate(1, sizeof(*entry));
   if (entry == NULL) {
     // Memory allocation failed.
     return NULL;
@@ -19,7 +25,7 @@ struct data_entry *data_entry_create(void *value) {
   // Initialize the data with the provided value.
   entry->data = value;
   // Initialize the value's destroy function to NULL: the entry frees the
-  // value with free() on destroy.
+  // value with allocator_free() on destroy.
   entry->destroy_value = NULL;
   // Return the newly created data entry.
   return entry;
@@ -27,10 +33,8 @@ struct data_entry *data_entry_create(void *value) {
 
 /** {@inheritdoc} */
 struct data_entry *data_entry_create_int(int value) {
-  // Allocate memory to store the integer value.
-  size_t data_size = sizeof(int);
   // Allocate memory for the integer value.
-  int *data = malloc(data_size);
+  int *data = allocator_allocate(1, sizeof(*data));
   if (data == NULL) {
     // Memory allocation failed.
     return NULL;
@@ -41,7 +45,7 @@ struct data_entry *data_entry_create_int(int value) {
   struct data_entry *entry = data_entry_create(data);
   if (entry == NULL) {
     // Data entry creation failed; free the allocated memory.
-    free(data);
+    allocator_free(data);
     return NULL;
   }
   // Return the newly created data entry.
@@ -57,15 +61,15 @@ void data_entry_destroy(struct data_entry *entry) {
   // Free the memory allocated for the data value.
   if (entry->data != NULL) {
     // The entry's own destroy function frees the value; NULL means the value
-    // is a plain block, freed with free().
+    // is a plain block, freed with allocator_free().
     if (entry->destroy_value != NULL) {
       entry->destroy_value(entry->data);
     } else {
-      free(entry->data);
+      allocator_free(entry->data);
     }
   }
   // Free the memory allocated for the data_entry structure itself.
-  free(entry);
+  allocator_free(entry);
 }
 
 /** {@inheritdoc} */
@@ -113,28 +117,25 @@ struct data_entries *data_entries_create(int size) {
   if (size < 0) {
     return NULL;
   }
-  // Calculate the size of the data_entries structure.
-  size_t entries_size = sizeof(struct data_entries);
   // Allocate memory for the data_entries structure.
-  struct data_entries *new_entries = malloc(entries_size);
+  struct data_entries *new_entries = allocator_allocate(1, sizeof(*new_entries));
   if (new_entries == NULL) {
     // Memory allocation failed.
     return NULL;
   }
   // Set the size of the collection.
   new_entries->size = size;
-  // An empty collection has no array: malloc() of 0 bytes may return NULL, and
-  // that would look like missing memory.
+  // An empty collection has no array: liballocator refuses 0 blocks, and that
+  // would look like missing memory.
   if (size == 0) {
     new_entries->entries = NULL;
     return new_entries;
   }
   // Allocate memory for the array of pointers to data_entry structures.
-  size_t entry_size = sizeof(struct data_entry *);
-  new_entries->entries = malloc((size_t)size * entry_size);
+  new_entries->entries = allocator_allocate((size_t)size, sizeof(*new_entries->entries));
   if (new_entries->entries == NULL) {
     // Free previously allocated memory if allocation for entries fails.
-    free(new_entries);
+    allocator_free(new_entries);
     return NULL;
   }
   // Initialize all data_entry pointers to NULL.
@@ -158,9 +159,9 @@ void data_entries_destroy(struct data_entries *entries) {
     }
   }
   // Free the memory allocated for the array of data_entry pointers.
-  free(entries->entries);
+  allocator_free(entries->entries);
   // Free the memory allocated for the data_entries structure itself.
-  free(entries);
+  allocator_free(entries);
 }
 
 /** {@inheritdoc} */
@@ -186,10 +187,8 @@ void data_entries_print(const struct data_entries *entries, void (*print_entry)(
 
 /** {@inheritdoc} */
 struct data_row *data_row_create(void) {
-  // Calculate the size of the data row structure.
-  size_t size = sizeof(struct data_row);
   // Allocate memory for the data_row structure.
-  struct data_row *row = malloc(size);
+  struct data_row *row = allocator_allocate(1, sizeof(*row));
   if (row == NULL) {
     // Memory allocation failed.
     return NULL;
@@ -221,15 +220,13 @@ void data_row_destroy(struct data_row *row) {
     row->outputs = NULL;
   }
   // Free the memory allocated for the data_row structure itself.
-  free(row);
+  allocator_free(row);
 }
 
 /** {@inheritdoc} */
 struct dataset *dataset_create(void) {
-  // Calculate the size of the dataset structure.
-  size_t size = sizeof(struct dataset);
   // Allocate memory for the dataset structure.
-  struct dataset *object = malloc(size);
+  struct dataset *object = allocator_allocate(1, sizeof(*object));
   if (object == NULL) {
     // Memory allocation failed.
     return NULL;
@@ -259,7 +256,7 @@ void dataset_destroy(struct dataset *data) {
     current = next;
   }
   // Free the memory allocated for the dataset structure itself.
-  free(data);
+  allocator_free(data);
 }
 
 /** {@inheritdoc} */
@@ -452,14 +449,14 @@ static struct data_entries *data_entry_string_encode(const struct data_entry *en
   struct data_entries *encoded_entries = data_entries_create(1);
   if (encoded_entries == NULL) {
     // Data entries creation failed.
-    free(string_value);
+    allocator_free(string_value);
     return NULL;
   }
   // Add the string value to the encoded entries.
   encoded_entries->entries[0] = data_entry_create(string_value);
   if (encoded_entries->entries[0] == NULL) {
     // Memory ran out: the string belongs to no entry, so free it here.
-    free(string_value);
+    allocator_free(string_value);
     data_entries_destroy(encoded_entries);
     return NULL;
   }
@@ -557,9 +554,7 @@ static struct data_entries *data_entry_one_hot_encode(const struct data_entry *e
  *   A pointer to the allocated and initialized entries_collection array, or NULL if allocation fails.
  */
 static struct data_entries **data_entries_collection_create(int size) {
-  // Calculate the total size of the array: one pointer per entry.
-  size_t collection_size = (size_t)size * sizeof(struct data_entries *);
-  struct data_entries **entries_collection = malloc(collection_size);
+  struct data_entries **entries_collection = allocator_allocate((size_t)size, sizeof(*entries_collection));
   if (entries_collection == NULL) {
     // Memory allocation failed.
     return NULL;
@@ -587,7 +582,7 @@ static void data_entries_collection_destroy(struct data_entries **entries_collec
     }
   }
   // Free the array of pointers itself.
-  free(entries_collection);
+  allocator_free(entries_collection);
 }
 
 /**
@@ -658,10 +653,10 @@ static struct data_entries *data_entries_encode(const struct data_entries *raw_e
   // to the new collection, so free each temporary's own entries array and its
   // structure; destroying the entries again would free them twice.
   for (int j = 0; j < raw_entries->size; j++) {
-    free(entries_collection[j]->entries);
-    free(entries_collection[j]);
+    allocator_free(entries_collection[j]->entries);
+    allocator_free(entries_collection[j]);
   }
-  free(entries_collection);
+  allocator_free(entries_collection);
   // Return the encoded data_entries structure.
   return encoded_entries;
 }

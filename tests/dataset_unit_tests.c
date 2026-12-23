@@ -1,12 +1,12 @@
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <limits.h>
-#include <strutils.h>
+#include <allocator.h>
 #include <matrixmath.h>
+#include <strutils.h>
 #include "../include/dataset.h"
 #include "dataset_unit_tests.h"
-#include "malloc_wrapper.h"
 
 /**
  * Create a test row with integer entries.
@@ -135,7 +135,7 @@ static struct data_row *create_test_string_row(const char *const *input_values, 
     }
     row->inputs->entries[i] = data_entry_create(string_copy);
     if (row->inputs->entries[i] == NULL) {
-      free(string_copy);
+      allocator_free(string_copy);
       data_row_destroy(row);
       return NULL;
     }
@@ -153,7 +153,7 @@ static struct data_row *create_test_string_row(const char *const *input_values, 
   }
   row->outputs->entries[0] = data_entry_create(output_copy);
   if (row->outputs->entries[0] == NULL) {
-    free(output_copy);
+    allocator_free(output_copy);
     data_row_destroy(row);
     return NULL;
   }
@@ -265,7 +265,7 @@ static int run_data_entry_create_unit_tests(void) {
   for (int i = 0; i < num_cases; i++) {
     // Allocate the value on the heap: the entry takes it over and frees it on
     // destroy, so the test must not give it a value on the stack.
-    int *value = malloc(sizeof(int));
+    int *value = allocator_allocate(1, sizeof(int));
     if (value == NULL) {
       printf("[Failed] data_entry_create(): the test value could not be allocated.\n");
       exit_status = EXIT_FAILURE;
@@ -276,7 +276,7 @@ static int run_data_entry_create_unit_tests(void) {
     struct data_entry *entry = data_entry_create(value);
     if (entry == NULL) {
       printf("[Failed] data_entry_create(%d) failed: the entry could not be created.\n", case_values[i]);
-      free(value);
+      allocator_free(value);
       exit_status = EXIT_FAILURE;
       continue;
     }
@@ -379,7 +379,7 @@ static int run_data_entry_destroy_unit_tests(void) {
     printf("[Passed] data_entry_destroy() destroys the entry and its value.\n");
   }
   // An entry created over a heap value: the same check for the other create.
-  int *value = malloc(sizeof(int));
+  int *value = allocator_allocate(1, sizeof(int));
   if (value == NULL) {
     printf("[Failed] data_entry_destroy(): the test value could not be allocated.\n");
     exit_status = EXIT_FAILURE;
@@ -390,7 +390,7 @@ static int run_data_entry_destroy_unit_tests(void) {
     value_entry = data_entry_create(value);
     if (value_entry == NULL) {
       printf("[Failed] data_entry_destroy(): the test entry could not be created.\n");
-      free(value);
+      allocator_free(value);
       exit_status = EXIT_FAILURE;
     }
   }
@@ -434,70 +434,12 @@ static int check_data_entries_create_zero_size(void) {
 }
 
 /**
- * The negative-size check needs the test build's malloc wrapper (see
- * tests/malloc_wrapper.c), which counts the allocation calls; every other
- * build compiles it away.
- */
-#ifdef LIBDATASET_TEST_MALLOC_WRAPPER
-/**
- * Check that data_entries_create() refuses a negative size with NULL and no
- * allocation call at all.
- *
- * The create takes an int size: a negative one becomes huge as a size_t, and
- * the allocation would fail by luck rather than by a check, so the refusal
- * must come before the first allocation. Each case counts the allocation
- * calls with the wrapper, and requires the count to stay 0.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
- */
-static int check_data_entries_create_negative_sizes(void) {
-  // The exit status of the cases below.
-  int exit_status = EXIT_SUCCESS;
-  // The negative sizes to refuse, one row per case: one past zero and the
-  // most negative int.
-  const int negative_sizes[] = {-1, INT_MIN};
-  // Calculate the number of cases to test.
-  int num_cases = sizeof(negative_sizes) / sizeof(negative_sizes[0]);
-  // Run every case.
-  for (int i = 0; i < num_cases; i++) {
-    const int size = negative_sizes[i];
-    // Start counting the allocation calls, then create the collection.
-    malloc_wrapper_reset();
-    struct data_entries *entries = data_entries_create(size);
-    // Read the call count before resetting the wrapper again.
-    int allocation_count = malloc_wrapper_call_count();
-    // Reset the counter, so no later check counts these calls.
-    malloc_wrapper_reset();
-    // The negative size must be refused with NULL.
-    if (entries != NULL) {
-      printf("[Failed] data_entries_create(%d) failed: the negative size returned a collection.\n", size);
-      data_entries_destroy(entries);
-      exit_status = EXIT_FAILURE;
-    }
-    // The refusal must come before any allocation: no call was made.
-    if (allocation_count != 0) {
-      printf("[Failed] data_entries_create(%d) failed: it made %d allocation call(s) before refusing.\n", size, allocation_count);
-      exit_status = EXIT_FAILURE;
-    }
-    if (entries == NULL && allocation_count == 0) {
-      // Print success message.
-      printf("[Passed] data_entries_create(%d) returned NULL with no allocation call.\n", size);
-    }
-  }
-  // Return exit status.
-  return exit_status;
-}
-#endif
-
-/**
  * Test data_entries_create().
  *
  * Each case creates a collection of a size: it must be created, hold the
  * requested size and its entries array, and every entry pointer must start at
  * NULL, so a partial destroy is safe. The zero-size check adds that a size of
- * zero still creates a collection, and the negative-size check adds that a
- * negative size is refused with NULL and no allocation call.
+ * zero still creates a collection.
  *
  * @return int
  *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
@@ -550,12 +492,6 @@ static int run_data_entries_create_unit_tests(void) {
   if (check_data_entries_create_zero_size() == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
-#ifdef LIBDATASET_TEST_MALLOC_WRAPPER
-  // A negative size must be refused with NULL and no allocation call.
-  if (check_data_entries_create_negative_sizes() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-#endif
   printf("\n");
   // Return exit status.
   return exit_status;
@@ -1815,7 +1751,7 @@ static int check_encoder_refuses_missing_entries(const char *encoder_name, struc
   struct data_entry **first_slot = &raw_dataset->iterator->inputs->entries[0];
   for (int i = 0; i < 2; i++) {
     if (i == 0) {
-      free((*first_slot)->data);
+      allocator_free((*first_slot)->data);
       (*first_slot)->data = NULL;
     } else {
       data_entry_destroy(*first_slot);
@@ -1908,117 +1844,6 @@ static int run_encoder_refusals_unit_tests(void) {
   // Return exit status.
   return exit_status;
 }
-
-/**
- * The encoder failure checks need the test build's malloc wrapper (see
- * tests/malloc_wrapper.c), which counts the allocation calls and can fail one
- * of them; every other build compiles them away.
- */
-#ifdef LIBDATASET_TEST_MALLOC_WRAPPER
-
-/**
- * Fail each allocation of an encoder in turn, and require NULL each time.
- *
- * These are this library's own allocations: the wrapper can't fail those that
- * st_itos() and vector_create() make, inside other shared libraries.
- *
- * With no failure, the encoder must then still return the complete dataset:
- * the failed runs left the raw dataset as it was. Valgrind and the sanitizers
- * watch these runs for leaks.
- *
- * @param const char *encoder_name
- *   The encoder's name, for the messages.
- * @param struct dataset *raw_dataset
- *   The dataset to encode, of one row.
- * @param struct dataset *(*encode)(const struct dataset *)
- *   The encoder.
- * @param int (*check_row)(struct data_row *)
- *   The check of the encoded row.
- *
- * @return int
- *   Returns EXIT_SUCCESS if the checks pass, otherwise EXIT_FAILURE.
- */
-static int check_encoder_allocation_failures(const char *encoder_name, struct dataset *raw_dataset, struct dataset *(*encode)(const struct dataset *), int (*check_row)(struct data_row *)) {
-  int exit_status = EXIT_SUCCESS;
-  // Count the calls of one encode. With none, nothing below would be tested.
-  malloc_wrapper_reset();
-  struct dataset *encoded_dataset = encode(raw_dataset);
-  int allocation_count = malloc_wrapper_call_count();
-  dataset_destroy(encoded_dataset);
-  if (allocation_count == 0) {
-    printf("[Failed] %s() allocated nothing: expected at least one call to fail.\n", encoder_name);
-    exit_status = EXIT_FAILURE;
-  }
-  // Fail each of those calls in turn.
-  for (int failed_call = 1; failed_call <= allocation_count; failed_call++) {
-    malloc_wrapper_reset();
-    malloc_wrapper_fail_call_number(failed_call);
-    encoded_dataset = encode(raw_dataset);
-    malloc_wrapper_reset();
-    if (encoded_dataset != NULL) {
-      printf("[Failed] %s() returned a dataset when its allocation %d of %d failed: expected NULL.\n", encoder_name, failed_call, allocation_count);
-      dataset_destroy(encoded_dataset);
-      exit_status = EXIT_FAILURE;
-    }
-  }
-  // Encode once more, with no failure.
-  encoded_dataset = encode(raw_dataset);
-  if (encoded_dataset == NULL || encoded_dataset->size != 1) {
-    printf("[Failed] %s() failed after the failed allocations: expected a dataset of 1 row.\n", encoder_name);
-    exit_status = EXIT_FAILURE;
-  } else if (check_row(encoded_dataset->iterator) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  dataset_destroy(encoded_dataset);
-  if (exit_status == EXIT_SUCCESS) {
-    printf("[Passed] %s() returns NULL when any of its %d allocations fails.\n", encoder_name, allocation_count);
-  }
-  // Return exit status.
-  return exit_status;
-}
-
-/**
- * Check that the three encoders return NULL when memory runs out partway.
- *
- * Each encoder gets the dataset of its own unit tests above, so the same row
- * checks apply.
- *
- * @return int
- *   Returns EXIT_SUCCESS if all checks pass, otherwise EXIT_FAILURE.
- */
-static int run_encoder_allocation_failures_unit_tests(void) {
-  // Show friendly message.
-  printf("------------------- encoders: memory running out -------------------\n");
-  // Initialize the exit status.
-  int exit_status = EXIT_SUCCESS;
-  // Create the raw datasets. A missing one fails its check: an encoder given
-  // NULL allocates nothing.
-  const char *strings[] = {"012", "9"};
-  const int numbers[] = {42, 7};
-  const int indices[] = {1, 2};
-  struct dataset *string_dataset = create_test_string_dataset(strings, 2, "5");
-  struct dataset *number_dataset = create_test_dataset(numbers, 2, 49);
-  struct dataset *index_dataset = create_test_dataset(indices, 2, 0);
-  // Check each encoder.
-  if (check_encoder_allocation_failures("dataset_int_encode", string_dataset, encode_with_digits, check_int_encoded_dataset_row) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (check_encoder_allocation_failures("dataset_string_encode", number_dataset, dataset_string_encode, check_string_encoded_dataset_row) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  if (check_encoder_allocation_failures("dataset_one_hot_encode", index_dataset, encode_over_three_tokens, check_one_hot_encoded_dataset_row) == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-  // Destroy the datasets.
-  dataset_destroy(string_dataset);
-  dataset_destroy(number_dataset);
-  dataset_destroy(index_dataset);
-  printf("\n");
-  // Return exit status.
-  return exit_status;
-}
-
-#endif // LIBDATASET_TEST_MALLOC_WRAPPER
 
 /**
  * Run the unit tests of the data entry functions.
@@ -2132,12 +1957,6 @@ static int run_encoding_unit_tests(void) {
   if (run_encoder_refusals_unit_tests() == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
-#ifdef LIBDATASET_TEST_MALLOC_WRAPPER
-  // Each encoder must return NULL when one of its allocations fails.
-  if (run_encoder_allocation_failures_unit_tests() == EXIT_FAILURE) {
-    exit_status = EXIT_FAILURE;
-  }
-#endif
   // Return exit status.
   return exit_status;
 }

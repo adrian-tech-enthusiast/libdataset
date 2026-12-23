@@ -14,7 +14,7 @@ struct data_entry {
   /**
    * Pointer to the data stored in the entry. The data can be of any type.
    * data_entry_destroy() frees it, through destroy_value when that is set
-   * and with free() otherwise. The proper casting is the responsibility of
+   * and with allocator_free() otherwise. The proper casting is the responsibility of
    * the code that accesses the data.
    *
    * @var void *data.
@@ -23,7 +23,7 @@ struct data_entry {
 
   /**
    * Function that destroys the value when the entry is destroyed, or NULL
-   * to free the value with free().
+   * to free the value with allocator_free().
    *
    * The create functions set it to NULL. An encoder that stores an object
    * with its own destroy function, such as the one-hot encoder's vector,
@@ -130,13 +130,16 @@ struct dataset {
  * Creates a new data entry instance with the given value.
  *
  * The entry sets destroy_value to NULL, so data_entry_destroy() frees the
- * value with free().
+ * value with allocator_free(). A value of another kind needs its own
+ * destroy_value.
  *
  * @param void *value
- *   A pointer to the value to store in the data entry
+ *   A pointer to the value to store in the data entry: a block of liballocator,
+ *   or NULL for an entry without a value.
  *
  * @return struct data_entry*
- *   A pointer to the newly created data entry, or NULL on failure.
+ *   A pointer to the newly created data entry, or NULL when the memory is missing.
+ *   The value stays the caller's then.
  */
 struct data_entry *data_entry_create(void *value);
 
@@ -147,7 +150,7 @@ struct data_entry *data_entry_create(void *value);
  *   The integer value to store in the data entry.
  *
  * @return struct data_entry*
- *   A pointer to the newly created data entry, or NULL on failure.
+ *   A pointer to the newly created data entry, or NULL when the memory is missing.
  */
 struct data_entry *data_entry_create_int(int value);
 
@@ -155,7 +158,7 @@ struct data_entry *data_entry_create_int(int value);
  * Destroys a data entry, freeing all allocated memory.
  *
  * The entry frees its value through destroy_value when that is set, and with
- * free() otherwise, then frees the entry itself.
+ * allocator_free() otherwise, then frees the entry itself.
  *
  * @param struct data_entry *entry
  *   The data entry to be destroyed.
@@ -174,7 +177,7 @@ void data_entry_destroy(struct data_entry *entry);
  *
  * @return struct data_entries*
  *   A pointer to the newly created data entries collection, or NULL if the
- *   size is negative or an allocation fails.
+ *   size is negative or the memory is missing.
  */
 struct data_entries *data_entries_create(int size);
 
@@ -194,7 +197,7 @@ void data_entries_destroy(struct data_entries *entries);
  * Creates a new data row instance.
  *
  * @return struct data_row*
- *   A pointer to the newly created data row, or NULL on failure.
+ *   A pointer to the newly created data row, or NULL when the memory is missing.
  */
 struct data_row *data_row_create(void);
 
@@ -210,7 +213,7 @@ void data_row_destroy(struct data_row *row);
  * Creates a new dataset instance.
  *
  * @return struct dataset*
- *   A pointer to the newly created dataset, or NULL on failure.
+ *   A pointer to the newly created dataset, or NULL when the memory is missing.
  */
 struct dataset *dataset_create(void);
 

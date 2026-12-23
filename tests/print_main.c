@@ -1,7 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <strutils.h>
+#include <allocator.h>
 #include <matrixmath.h>
+#include <strutils.h>
 #include "../include/dataset.h"
 
 /**
@@ -214,7 +215,7 @@ static int print_string_entry_cases(void) {
     // Create the entry over the string.
     struct data_entry *entry = data_entry_create(string_copy);
     if (entry == NULL) {
-      free(string_copy);
+      allocator_free(string_copy);
       fprintf(stderr, "data_entry_print_string: the entry could not be created.\n");
       return EXIT_FAILURE;
     }
