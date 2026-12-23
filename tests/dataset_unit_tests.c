@@ -207,9 +207,9 @@ static struct dataset *create_test_string_dataset(const char *const *input_value
  * encoding function, so the test checks that dataset_encode() transforms every
  * entry with the function it was given.
  *
- * @param struct data_entry *entry
+ * @param const struct data_entry *entry
  *   The entry to encode; it holds an integer value.
- * @param char *tokens
+ * @param const char *tokens
  *   Unused by this encoder.
  * @param int tokens_size
  *   Unused by this encoder.
@@ -217,7 +217,7 @@ static struct dataset *create_test_string_dataset(const char *const *input_value
  * @return struct data_entries*
  *   The encoded entry in a new collection, or NULL on failure.
  */
-static struct data_entries *encode_entry_add_one(struct data_entry *entry, char *tokens, int tokens_size) {
+static struct data_entries *encode_entry_add_one(const struct data_entry *entry, const char *tokens, int tokens_size) {
   // This encoder needs neither the tokens nor their size.
   (void)tokens;
   (void)tokens_size;
@@ -1766,13 +1766,13 @@ static int run_dataset_one_hot_encode_unit_tests(void) {
 /**
  * Encode a dataset of strings, with the ten digits as the tokens.
  *
- * @param struct dataset *string_dataset
+ * @param const struct dataset *string_dataset
  *   The dataset to encode.
  *
  * @return struct dataset*
  *   What dataset_int_encode() returns.
  */
-static struct dataset *encode_with_digits(struct dataset *string_dataset) {
+static struct dataset *encode_with_digits(const struct dataset *string_dataset) {
   char digits[] = "0123456789";
   int digit_count = (int)strlen(digits);
   return dataset_int_encode(string_dataset, digits, digit_count);
@@ -1781,13 +1781,13 @@ static struct dataset *encode_with_digits(struct dataset *string_dataset) {
 /**
  * One-hot encode a dataset of indices, over three tokens.
  *
- * @param struct dataset *int_dataset
+ * @param const struct dataset *int_dataset
  *   The dataset to encode.
  *
  * @return struct dataset*
  *   What dataset_one_hot_encode() returns.
  */
-static struct dataset *encode_over_three_tokens(struct dataset *int_dataset) {
+static struct dataset *encode_over_three_tokens(const struct dataset *int_dataset) {
   return dataset_one_hot_encode(int_dataset, 3);
 }
 
@@ -1799,13 +1799,13 @@ static struct dataset *encode_over_three_tokens(struct dataset *int_dataset) {
  *   The name of the encoder, for the report.
  * @param struct dataset *raw_dataset
  *   A dataset of one row, whose first input is taken away. It is destroyed.
- * @param struct dataset *(*encode)(struct dataset *)
+ * @param struct dataset *(*encode)(const struct dataset *)
  *   The encoder.
  *
  * @return int
  *   Returns EXIT_SUCCESS if both are refused, otherwise EXIT_FAILURE.
  */
-static int check_encoder_refuses_missing_entries(const char *encoder_name, struct dataset *raw_dataset, struct dataset *(*encode)(struct dataset *)) {
+static int check_encoder_refuses_missing_entries(const char *encoder_name, struct dataset *raw_dataset, struct dataset *(*encode)(const struct dataset *)) {
   const char *names[] = {"an entry without a value", "a slot without an entry"};
   int exit_status = EXIT_SUCCESS;
   if (raw_dataset == NULL) {
@@ -1930,7 +1930,7 @@ static int run_encoder_refusals_unit_tests(void) {
  *   The encoder's name, for the messages.
  * @param struct dataset *raw_dataset
  *   The dataset to encode, of one row.
- * @param struct dataset *(*encode)(struct dataset *)
+ * @param struct dataset *(*encode)(const struct dataset *)
  *   The encoder.
  * @param int (*check_row)(struct data_row *)
  *   The check of the encoded row.
@@ -1938,7 +1938,7 @@ static int run_encoder_refusals_unit_tests(void) {
  * @return int
  *   Returns EXIT_SUCCESS if the checks pass, otherwise EXIT_FAILURE.
  */
-static int check_encoder_allocation_failures(const char *encoder_name, struct dataset *raw_dataset, struct dataset *(*encode)(struct dataset *), int (*check_row)(struct data_row *)) {
+static int check_encoder_allocation_failures(const char *encoder_name, struct dataset *raw_dataset, struct dataset *(*encode)(const struct dataset *), int (*check_row)(struct data_row *)) {
   int exit_status = EXIT_SUCCESS;
   // Count the calls of one encode. With none, nothing below would be tested.
   malloc_wrapper_reset();

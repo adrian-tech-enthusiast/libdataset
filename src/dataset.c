@@ -69,7 +69,7 @@ void data_entry_destroy(struct data_entry *entry) {
 }
 
 /** {@inheritdoc} */
-void data_entry_print_int(struct data_entry *entry) {
+void data_entry_print_int(const struct data_entry *entry) {
   if (entry == NULL || entry->data == NULL) {
     // Handle cases where the entry or its value is NULL.
     printf("Invalid data entry.\n");
@@ -82,7 +82,7 @@ void data_entry_print_int(struct data_entry *entry) {
 }
 
 /** {@inheritdoc} */
-void data_entry_print_string(struct data_entry *entry) {
+void data_entry_print_string(const struct data_entry *entry) {
   if (entry == NULL || entry->data == NULL) {
     // Handle cases where the entry or its value is NULL.
     printf("Invalid data entry.\n");
@@ -95,7 +95,7 @@ void data_entry_print_string(struct data_entry *entry) {
 }
 
 /** {@inheritdoc} */
-void data_entry_print_vector(struct data_entry *entry) {
+void data_entry_print_vector(const struct data_entry *entry) {
   if (entry == NULL || entry->data == NULL) {
     printf("Invalid data entry.\n");
     return;
@@ -164,7 +164,7 @@ void data_entries_destroy(struct data_entries *entries) {
 }
 
 /** {@inheritdoc} */
-void data_entries_print(struct data_entries *entries, void (*print_entry)(struct data_entry *)) {
+void data_entries_print(const struct data_entries *entries, void (*print_entry)(const struct data_entry *)) {
   if (entries == NULL || print_entry == NULL) {
     // No action needed if entries or print_entry is NULL.
     return;
@@ -263,7 +263,7 @@ void dataset_destroy(struct dataset *data) {
 }
 
 /** {@inheritdoc} */
-void dataset_print(struct dataset *data, void (*print_entry)(struct data_entry *)) {
+void dataset_print(const struct dataset *data, void (*print_entry)(const struct data_entry *)) {
   // Check if the dataset pointer is NULL.
   if (data == NULL) {
     printf("Dataset is NULL.\n");
@@ -322,7 +322,7 @@ int dataset_append_row(struct dataset *data, struct data_row *row) {
     data->last->next = row;
     row->previous = data->last;
   }
-  // Update the last_row to the new row.
+  // The new row is the last one now.
   data->last = row;
   // Increment the dataset size.
   data->size++;
@@ -335,7 +335,7 @@ int dataset_append_row(struct dataset *data, struct data_row *row) {
  *
  * @param char token
  *   The token to find.
- * @param char *tokens
+ * @param const char *tokens
  *   The array of tokens.
  * @param int tokens_size
  *   The size of the tokens array.
@@ -343,7 +343,7 @@ int dataset_append_row(struct dataset *data, struct data_row *row) {
  * @return int
  *   The index of the token in the tokens array, or -1 if not found.
  */
-static int find_token_index(char token, char *tokens, int tokens_size) {
+static int find_token_index(char token, const char *tokens, int tokens_size) {
   // Check for null pointers and invalid size.
   if (tokens == NULL || tokens_size <= 0) {
     // Invalid input.
@@ -367,9 +367,9 @@ static int find_token_index(char token, char *tokens, int tokens_size) {
  * in the provided tokens array, creating a new `data_entries` structure that holds the
  * encoded integer values.
  *
- * @param struct data_entry *entry
+ * @param const struct data_entry *entry
  *   The data entry containing the string to be encoded.
- * @param char *tokens
+ * @param const char *tokens
  *   The array of tokens used for encoding, where each character in the string is mapped to an index.
  * @param int tokens_size
  *   The number of tokens in the tokens array.
@@ -378,7 +378,7 @@ static int find_token_index(char token, char *tokens, int tokens_size) {
  *   A pointer to the newly created `data_entries` structure containing the integer representations
  *   of the string, or NULL if encoding fails.
  */
-static struct data_entries *data_entry_int_encode(struct data_entry *entry, char *tokens, int tokens_size) {
+static struct data_entries *data_entry_int_encode(const struct data_entry *entry, const char *tokens, int tokens_size) {
   // Check if the input data entry is NULL or does not contain a value.
   if (entry == NULL || entry->data == NULL) {
     return NULL;
@@ -421,9 +421,9 @@ static struct data_entries *data_entry_int_encode(struct data_entry *entry, char
  * This function assumes that the data entry contains an integer value. It converts this integer
  * to a string representation and returns a new data entry containing the string.
  *
- * @param struct data_entry *entry
+ * @param const struct data_entry *entry
  *   The integer data entry to be converted.
- * @param char *tokens
+ * @param const char *tokens
  *   The array of tokens used for encoding, where each character in the string is mapped to an index.
  * @param int tokens_size
  *   The number of tokens in the tokens array.
@@ -431,7 +431,7 @@ static struct data_entries *data_entry_int_encode(struct data_entry *entry, char
  * @return struct data_entries*
  *   A new data entry containing the string representation of the integer, or NULL on failure.
  */
-static struct data_entries *data_entry_string_encode(struct data_entry *entry, char *tokens, int tokens_size) {
+static struct data_entries *data_entry_string_encode(const struct data_entry *entry, const char *tokens, int tokens_size) {
   // This encoder needs neither the tokens nor their size.
   (void)tokens;
   (void)tokens_size;
@@ -491,9 +491,9 @@ static void data_entry_destroy_vector_value(void *value) {
  * This function creates a new `data_entries` structure where each integer value
  * is transformed into a one-hot encoded vector based on the size of the tokens array.
  *
- * @param struct data_entry *entry
+ * @param const struct data_entry *entry
  *   The data entry containing the integer value to be one-hot encoded.
- * @param char *tokens
+ * @param const char *tokens
  *   The array of tokens used for encoding (not used in one-hot encoding).
  * @param int tokens_size
  *   The number of tokens in the tokens array, which determines the size of the one-hot vector.
@@ -502,7 +502,7 @@ static void data_entry_destroy_vector_value(void *value) {
  *   A pointer to the newly created `data_entries` structure containing the one-hot encoded values,
  *   or NULL if encoding fails.
  */
-static struct data_entries *data_entry_one_hot_encode(struct data_entry *entry, char *tokens, int tokens_size) {
+static struct data_entries *data_entry_one_hot_encode(const struct data_entry *entry, const char *tokens, int tokens_size) {
   // One-hot encoding needs the tokens' size but not the tokens themselves.
   (void)tokens;
   // Validate input parameters.
@@ -593,19 +593,19 @@ static void data_entries_collection_destroy(struct data_entries **entries_collec
 /**
  * Encodes a data entries by transforming its entries using a provided encoding function.
  *
- * @param struct data_entries *raw_entries
+ * @param const struct data_entries *raw_entries
  *   The raw data entries to be encoded.
- * @param char *tokens
+ * @param const char *tokens
  *   The array of tokens used for encoding.
  * @param int tokens_size
  *   The size of the tokens array.
- * @param struct data_entries *(*encode_entry)(struct data_entry *, char *, int)
+ * @param struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)
  *   The function used to encode individual data entries.
  *
  * @return struct data_entries*
  *   A new data entries containing the encoded values, or NULL on failure.
  */
-static struct data_entries *data_entries_encode(struct data_entries *raw_entries, char *tokens, int tokens_size, struct data_entries *(*encode_entry)(struct data_entry *, char *, int)) {
+static struct data_entries *data_entries_encode(const struct data_entries *raw_entries, const char *tokens, int tokens_size, struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)) {
   // A row may have no collection here; there is nothing to encode then.
   if (raw_entries == NULL) {
     return NULL;
@@ -669,19 +669,19 @@ static struct data_entries *data_entries_encode(struct data_entries *raw_entries
 /**
  * Encodes a data row by transforming its data entries using a provided encoding function.
  *
- * @param struct data_row *raw_row
+ * @param const struct data_row *raw_row
  *   The raw data row to be encoded.
- * @param char *tokens
+ * @param const char *tokens
  *   The array of tokens used for encoding.
  * @param int tokens_size
  *   The size of the tokens array.
- * @param struct data_entries *(*encode_entry)(struct data_entry *, char *, int)
+ * @param struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)
  *   The function used to encode individual data entries.
  *
  * @return struct data_row*
  *   A new data row containing the encoded values, or NULL on failure.
  */
-static struct data_row *data_row_encode(struct data_row *raw_row, char *tokens, int tokens_size, struct data_entries *(*encode_entry)(struct data_entry *, char *, int)) {
+static struct data_row *data_row_encode(const struct data_row *raw_row, const char *tokens, int tokens_size, struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)) {
   // Create a new data_row for the encoded entries.
   struct data_row *encoded_row = data_row_create();
   if (encoded_row == NULL) {
@@ -704,7 +704,7 @@ static struct data_row *data_row_encode(struct data_row *raw_row, char *tokens, 
 }
 
 /** {@inheritdoc} */
-struct dataset *dataset_encode(struct dataset *raw_dataset, char *tokens, int tokens_size, struct data_entries *(*encode_entry)(struct data_entry *, char *, int)) {
+struct dataset *dataset_encode(const struct dataset *raw_dataset, const char *tokens, int tokens_size, struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)) {
   // Check if the input parameters are NULL or invalid.
   if (raw_dataset == NULL || encode_entry == NULL) {
     return NULL;
@@ -734,19 +734,19 @@ struct dataset *dataset_encode(struct dataset *raw_dataset, char *tokens, int to
 }
 
 /** {@inheritdoc} */
-struct dataset *dataset_int_encode(struct dataset *string_dataset, char *tokens, int tokens_size) {
+struct dataset *dataset_int_encode(const struct dataset *string_dataset, const char *tokens, int tokens_size) {
   // Encode the dataset using the integer encoding function.
   return dataset_encode(string_dataset, tokens, tokens_size, data_entry_int_encode);
 }
 
 /** {@inheritdoc} */
-struct dataset *dataset_string_encode(struct dataset *int_dataset) {
+struct dataset *dataset_string_encode(const struct dataset *int_dataset) {
   // Return the new dataset containing the encoded string representations.
   return dataset_encode(int_dataset, NULL, 0, data_entry_string_encode);
 }
 
 /** {@inheritdoc} */
-struct dataset *dataset_one_hot_encode(struct dataset *int_encoded_dataset, int tokens_size) {
+struct dataset *dataset_one_hot_encode(const struct dataset *int_encoded_dataset, int tokens_size) {
   // Encode the dataset using the one-hot encoding function.
   return dataset_encode(int_encoded_dataset, NULL, tokens_size, data_entry_one_hot_encode);
 }
