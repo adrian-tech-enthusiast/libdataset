@@ -2,6 +2,16 @@
 #define DATASET_H
 
 /**
+ * What holds for all functions:
+ *
+ * - The memory comes from liballocator. What a function gives goes back with the
+ *   destroy function of its type, never with free().
+ * - Only the functions whose names say so print something, and only the data. A
+ *   function that fails says so with what it returns, and its comment names
+ *   everything that it refuses.
+ */
+
+/**
  * Represents a single data entry in the dataset.
  *
  * This structure is a generic container that can hold any type of data
@@ -14,7 +24,7 @@ struct data_entry {
   /**
    * Pointer to the data stored in the entry. The data can be of any type.
    * data_entry_destroy() frees it, through destroy_value when that is set
-   * and with free() otherwise. The proper casting is the responsibility of
+   * and with allocator_free() otherwise. The proper casting is the responsibility of
    * the code that accesses the data.
    *
    * @var void *data.
@@ -23,7 +33,7 @@ struct data_entry {
 
   /**
    * Function that destroys the value when the entry is destroyed, or NULL
-   * to free the value with free().
+   * to free the value with allocator_free().
    *
    * The create functions set it to NULL. An encoder that stores an object
    * with its own destroy function, such as the one-hot encoder's vector,
@@ -130,13 +140,16 @@ struct dataset {
  * Creates a new data entry instance with the given value.
  *
  * The entry sets destroy_value to NULL, so data_entry_destroy() frees the
- * value with free().
+ * value with allocator_free(). A value of another kind needs its own
+ * destroy_value.
  *
  * @param void *value
- *   A pointer to the value to store in the data entry
+ *   A pointer to the value to store in the data entry: a block of liballocator,
+ *   or NULL for an entry without a value.
  *
  * @return struct data_entry*
- *   A pointer to the newly created data entry, or NULL on failure.
+ *   A pointer to the newly created data entry, or NULL when the memory is missing.
+ *   The value stays the caller's then.
  */
 struct data_entry *data_entry_create(void *value);
 
@@ -147,7 +160,7 @@ struct data_entry *data_entry_create(void *value);
  *   The integer value to store in the data entry.
  *
  * @return struct data_entry*
- *   A pointer to the newly created data entry, or NULL on failure.
+ *   A pointer to the newly created data entry, or NULL when the memory is missing.
  */
 struct data_entry *data_entry_create_int(int value);
 
@@ -155,7 +168,7 @@ struct data_entry *data_entry_create_int(int value);
  * Destroys a data entry, freeing all allocated memory.
  *
  * The entry frees its value through destroy_value when that is set, and with
- * free() otherwise, then frees the entry itself.
+ * allocator_free() otherwise, then frees the entry itself.
  *
  * @param struct data_entry *entry
  *   The data entry to be destroyed.
@@ -174,7 +187,7 @@ void data_entry_destroy(struct data_entry *entry);
  *
  * @return struct data_entries*
  *   A pointer to the newly created data entries collection, or NULL if the
- *   size is negative or an allocation fails.
+ *   size is negative or the memory is missing.
  */
 struct data_entries *data_entries_create(int size);
 
@@ -194,7 +207,7 @@ void data_entries_destroy(struct data_entries *entries);
  * Creates a new data row instance.
  *
  * @return struct data_row*
- *   A pointer to the newly created data row, or NULL on failure.
+ *   A pointer to the newly created data row, or NULL when the memory is missing.
  */
 struct data_row *data_row_create(void);
 
@@ -210,7 +223,7 @@ void data_row_destroy(struct data_row *row);
  * Creates a new dataset instance.
  *
  * @return struct dataset*
- *   A pointer to the newly created dataset, or NULL on failure.
+ *   A pointer to the newly created dataset, or NULL when the memory is missing.
  */
 struct dataset *dataset_create(void);
 
@@ -225,8 +238,8 @@ void dataset_destroy(struct dataset *data);
 /**
  * Appends a new row to the dataset.
  *
- * This function adds a new row to the end of the dataset. It uses the last_row
- * property to quickly find the current last row and attach the new row.
+ * This function adds a new row to the end of the dataset. It uses the dataset's
+ * last to find the current last row quickly, and attaches the row to it.
  *
  * The dataset owns the row from then on. A row can be in one dataset only, and
  * only once: a row that has a previous or a next row, or that is the dataset's
@@ -250,10 +263,13 @@ int dataset_append_row(struct dataset *data, struct data_row *row);
  * This function assumes that the value stored in the data entry is an integer
  * and prints it to the standard output.
  *
- * @param struct data_entry *entry
+ * @param const struct data_entry *entry
  *   A pointer to the data entry containing the integer value to print.
+ *
+ * @return int
+ *   0 on success. 1 when the entry or its value is NULL, and nothing is printed then.
  */
-void data_entry_print_int(struct data_entry *entry);
+int data_entry_print_int(const struct data_entry *entry);
 
 /**
  * Prints the string value stored in a data entry.
@@ -261,10 +277,13 @@ void data_entry_print_int(struct data_entry *entry);
  * This function assumes that the value stored in the data entry is a null-terminated
  * string and prints it to the standard output.
  *
- * @param struct data_entry *entry
+ * @param const struct data_entry *entry
  *   A pointer to the data entry containing the string value to print.
+ *
+ * @return int
+ *   0 on success. 1 when the entry or its value is NULL, and nothing is printed then.
  */
-void data_entry_print_string(struct data_entry *entry);
+int data_entry_print_string(const struct data_entry *entry);
 
 /**
  * Prints the contents of a vector stored in a data entry.
@@ -272,10 +291,13 @@ void data_entry_print_string(struct data_entry *entry);
  * This function assumes that the value stored in the data entry is a `struct vector`
  * and prints the contents of the vector to the standard output.
  *
- * @param struct data_entry *entry
+ * @param const struct data_entry *entry
  *   A pointer to the data entry containing the vector to print.
+ *
+ * @return int
+ *   0 on success. 1 when the entry or its value is NULL, and nothing is printed then.
  */
-void data_entry_print_vector(struct data_entry *entry);
+int data_entry_print_vector(const struct data_entry *entry);
 
 /**
  * Prints the contents of a collection of data entries.
@@ -283,14 +305,23 @@ void data_entry_print_vector(struct data_entry *entry);
  * This function will iterate over each data entry in the collection and
  * call the provided print function to display the content of each entry.
  * A slot without an entry is left out, and a comma and a space stand between two
- * printed entries.
+ * printed entries. The place of an entry that print_entry refuses stays empty, and
+ * the function goes on with the next one.
  *
- * @param struct data_entries *entries
+ * What the output itself refuses shows in ferror(stdout), as after printf(). This
+ * holds for all print functions.
+ *
+ * @param const struct data_entries *entries
  *   A pointer to the collection of data entries to be printed.
- * @param void (*print_entry)(struct data_entry *)
- *   Function pointer to a function that prints a single data entry.
+ * @param int (*print_entry)(const struct data_entry *)
+ *   Function pointer to a function that prints a single data entry. It returns 0
+ *   when the entry was printed, otherwise another number.
+ *
+ * @return int
+ *   0 when every entry was printed. 1 when print_entry refused one of them, and also
+ *   when a pointer is NULL; nothing is printed then.
  */
-void data_entries_print(struct data_entries *entries, void (*print_entry)(struct data_entry *));
+int data_entries_print(const struct data_entries *entries, int (*print_entry)(const struct data_entry *));
 
 /**
  * Prints the contents of the dataset in a formatted manner.
@@ -300,12 +331,19 @@ void data_entries_print(struct data_entries *entries, void (*print_entry)(struct
  * Dataset: # rows <size>.
  * Row #<row_index>: Input [<input_1>, <input_2>] - Output [<output>]
  *
- * @param struct dataset *data
+ * The brackets of a row without inputs or without outputs stay empty.
+ *
+ * @param const struct dataset *data
  *   A pointer to the dataset to be printed.
- * @param void (*print_entry)(struct data_entry *)
- *   Function pointer to a function that prints a data entry.
+ * @param int (*print_entry)(const struct data_entry *)
+ *   Function pointer to a function that prints a data entry, as for
+ *   data_entries_print().
+ *
+ * @return int
+ *   0 when every entry was printed. 1 when print_entry refused one of them; the
+ *   others are printed. 1 also when a pointer is NULL, and nothing is printed then.
  */
-void dataset_print(struct dataset *data, void (*print_entry)(struct data_entry *));
+int dataset_print(const struct dataset *data, int (*print_entry)(const struct data_entry *));
 
 /**
  * Encodes each data entry in the given dataset using a specified encoding function,
@@ -316,27 +354,31 @@ void dataset_print(struct dataset *data, void (*print_entry)(struct data_entry *
  * encodes the data entries, and constructs the new encoded dataset.
  *
  * Every row needs its inputs and its outputs. Either may be an empty collection,
- * which stays empty. The same holds for the three encoders below.
+ * which stays empty. The same holds for the three encoders below. The raw dataset
+ * is never changed.
  *
- * @param struct dataset *raw_dataset
- *   A pointer to the raw dataset to be encoded. The dataset should not be NULL.
- * @param char *tokens
+ * @param const struct dataset *raw_dataset
+ *   A pointer to the raw dataset to be encoded.
+ * @param const char *tokens
  *   A pointer to the array of tokens used for encoding. This may be NULL if the encoding
  *   function does not require tokens.
  * @param int tokens_size
  *   The size of the tokens array. It should be greater than 0. If tokens is NULL, this parameter
  *   can be set to 0.
- * @param struct data_entries *(*encode_entry)(struct data_entry *, char *, int)
+ * @param struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int)
  *   A function pointer to the encoding function that transforms individual data entries. This function
  *   should take a data entry, an array of tokens, and the size of the tokens array as input and return
- *   a pointer to the encoded data entries.
+ *   a pointer to the encoded data entries. When it can't encode an entry, it returns NULL and leaves
+ *   the reason in errno. The entry it gets can be NULL.
  *
  * @return struct dataset*
- *   A pointer to the newly created dataset containing the encoded data. Returns NULL if
- *   raw_dataset or encode_entry is NULL, if a row has no inputs or no outputs, or if
- *   any errors occur during encoding or memory allocation failures.
+ *   A pointer to the newly created dataset containing the encoded data, which
+ *   dataset_destroy() frees. NULL with the reason in errno: EINVAL when raw_dataset or
+ *   encode_entry is NULL, or a row has no inputs or no outputs; ERANGE when a row
+ *   would get more than INT_MAX inputs or outputs; ENOMEM when the memory is missing;
+ *   or what encode_entry left there. Encoding stops at the first entry that fails.
  */
-struct dataset *dataset_encode(struct dataset *raw_dataset, char *tokens, int tokens_size, struct data_entries *(*encode_entry)(struct data_entry *, char *, int));
+struct dataset *dataset_encode(const struct dataset *raw_dataset, const char *tokens, int tokens_size, struct data_entries *(*encode_entry)(const struct data_entry *, const char *, int));
 
 /**
  * Encodes a string dataset into an integer dataset based on a set of tokens
@@ -345,17 +387,20 @@ struct dataset *dataset_encode(struct dataset *raw_dataset, char *tokens, int to
  * in the tokens array. The resulting dataset contains integer representations of
  * the original strings.
  *
- * @param struct dataset *string_dataset
+ * @param const struct dataset *string_dataset
  *   A pointer to the dataset containing string values to be encoded.
- * @param char *tokens
+ * @param const char *tokens
  *   A string containing the supported tokens for encoding.
  * @param int tokens_size
  *   The size of the tokens string.
  *
  * @return struct dataset*
- *   A new dataset containing integer representations of the strings, or NULL if encoding fails.
+ *   A new dataset containing integer representations of the strings. NULL with the
+ *   reason in errno, as for dataset_encode(). It is EINVAL too when an entry has no
+ *   string, or a character isn't among the tokens; so without tokens, only empty
+ *   strings can be encoded.
  */
-struct dataset *dataset_int_encode(struct dataset *string_dataset, char *tokens, int tokens_size);
+struct dataset *dataset_int_encode(const struct dataset *string_dataset, const char *tokens, int tokens_size);
 
 /**
  * Converts an integer dataset to a string dataset using predefined tokens.
@@ -370,14 +415,15 @@ struct dataset *dataset_int_encode(struct dataset *string_dataset, char *tokens,
  * values into a more human-readable string format, typically for serialization,
  * display, or logging purposes.
  *
- * @param struct dataset *int_dataset
+ * @param const struct dataset *int_dataset
  *   A pointer to the dataset containing integer values to be converted to strings.
  *
  * @return struct dataset*
- *   A new dataset containing string representations of the integer values, or NULL
- *   if the conversion fails or the input dataset is invalid.
+ *   A new dataset containing string representations of the integer values. NULL with
+ *   the reason in errno, as for dataset_encode(). It is EINVAL too when an entry has
+ *   no integer.
  */
-struct dataset *dataset_string_encode(struct dataset *int_dataset);
+struct dataset *dataset_string_encode(const struct dataset *int_dataset);
 
 /**
  * One-hot encodes an integer dataset based on a set of tokens.
@@ -386,14 +432,16 @@ struct dataset *dataset_string_encode(struct dataset *int_dataset);
  * on the provided tokens. The resulting dataset contains one-hot encoded representations
  * of the original integers.
  *
- * @param struct dataset *int_encoded_dataset
+ * @param const struct dataset *int_encoded_dataset
  *   A pointer to the dataset containing integer encoded values to be one-hot encoded.
  * @param int tokens_size
  *   The size of the tokens string.
  *
  * @return struct dataset*
- *   A new dataset containing one-hot encoded representations of the integers, or NULL if encoding fails.
+ *   A new dataset containing one-hot encoded representations of the integers. NULL
+ *   with the reason in errno, as for dataset_encode(). It is EINVAL too when an entry
+ *   has no integer, or one below 0 or not below tokens_size.
  */
-struct dataset *dataset_one_hot_encode(struct dataset *int_encoded_dataset, int tokens_size);
+struct dataset *dataset_one_hot_encode(const struct dataset *int_encoded_dataset, int tokens_size);
 
 #endif // DATASET_H

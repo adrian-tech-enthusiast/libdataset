@@ -1,0 +1,20 @@
+data_entries_create() with a negative size: refused
+dataset_append_row() without a dataset: refused
+dataset_append_row() without a row: refused
+dataset_append_row() of a row that is there already: refused
+dataset_append_row() to a full dataset: refused
+data_entry_print_int() without an entry: refused
+data_entry_print_string() without an entry: refused
+data_entry_print_vector() without an entry: refused
+data_entries_print() without a collection: refused
+dataset_print() without a dataset: refused
+dataset_print() without a function: refused
+dataset_string_encode() without a dataset: refused
+dataset_int_encode() of a character outside the tokens: refused
+dataset_int_encode() without tokens: refused
+dataset_one_hot_encode() of a number that is too large: refused
+dataset_one_hot_encode() without tokens: refused
+dataset_string_encode() without an entry: refused
+dataset_int_encode() without an entry: refused
+dataset_string_encode() of a row without inputs: refused
+Encoding was refused at each of 67 allocations.

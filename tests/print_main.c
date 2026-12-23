@@ -1,60 +1,9 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <strutils.h>
+#include <allocator.h>
 #include <matrixmath.h>
+#include <strutils.h>
 #include "../include/dataset.h"
-
-/**
- * Create a test row with integer entries.
- *
- * The row holds the values of input_values as its input entries and
- * output_value as its one output entry. The row is self-contained here, so the
- * print program does not depend on the unit-test program.
- *
- * @param const int *input_values
- *   The input values of the row; the row copies them.
- * @param int input_count
- *   The number of input values; at least 1.
- * @param int output_value
- *   The output value of the row.
- *
- * @return struct data_row*
- *   The new row, or NULL on failure. The caller destroys it with
- *   data_row_destroy(), or gives it to a dataset with dataset_append_row().
- */
-static struct data_row *create_print_row(const int *input_values, int input_count, int output_value) {
-  // Create the row.
-  struct data_row *row = data_row_create();
-  if (row == NULL) {
-    return NULL;
-  }
-  // Create the input entries, one over each value.
-  row->inputs = data_entries_create(input_count);
-  if (row->inputs == NULL) {
-    data_row_destroy(row);
-    return NULL;
-  }
-  for (int i = 0; i < input_count; i++) {
-    row->inputs->entries[i] = data_entry_create_int(input_values[i]);
-    if (row->inputs->entries[i] == NULL) {
-      data_row_destroy(row);
-      return NULL;
-    }
-  }
-  // Create the output entry, over the output value.
-  row->outputs = data_entries_create(1);
-  if (row->outputs == NULL) {
-    data_row_destroy(row);
-    return NULL;
-  }
-  row->outputs->entries[0] = data_entry_create_int(output_value);
-  if (row->outputs->entries[0] == NULL) {
-    data_row_destroy(row);
-    return NULL;
-  }
-  // Return the new row.
-  return row;
-}
 
 /**
  * Create a test collection with integer entries.
@@ -90,11 +39,37 @@ static struct data_entries *create_int_entries(const int *values, int count) {
 }
 
 /**
+ * Append a row with two inputs and one output to a dataset.
+ *
+ * @param struct dataset *data
+ *   The dataset.
+ * @param const int *input_values
+ *   The two input values of the row; the row copies them.
+ * @param int output_value
+ *   The output value of the row.
+ *
+ * @return int
+ *   0 on success, or 1 when the memory is missing.
+ */
+static int append_print_row(struct dataset *data, const int *input_values, int output_value) {
+  struct data_row *row = data_row_create();
+  if (row == NULL) {
+    return 1;
+  }
+  row->inputs = create_int_entries(input_values, 2);
+  row->outputs = create_int_entries(&output_value, 1);
+  if (row->inputs == NULL || row->outputs == NULL || dataset_append_row(data, row) != 0) {
+    data_row_destroy(row);
+    return 1;
+  }
+  return 0;
+}
+
+/**
  * Create a test dataset with two rows of integer entries.
  *
  * The first row holds the inputs 1 and 2 and the output 3; the second row
- * holds the inputs 4 and 5 and the output 9. The rows come from
- * create_print_row() and the helper appends them with dataset_append_row().
+ * holds the inputs 4 and 5 and the output 9.
  *
  * @return struct dataset*
  *   The new dataset with the two rows appended, or NULL on failure. The
@@ -106,34 +81,50 @@ static struct dataset *create_two_row_dataset(void) {
   if (data == NULL) {
     return NULL;
   }
-  // The first test row.
   const int first_inputs[] = {1, 2};
-  struct data_row *first_row = create_print_row(first_inputs, 2, 3);
-  if (first_row == NULL) {
-    dataset_destroy(data);
-    return NULL;
-  }
-  int first_status = dataset_append_row(data, first_row);
-  if (first_status != 0) {
-    data_row_destroy(first_row);
-    dataset_destroy(data);
-    return NULL;
-  }
-  // The second test row.
   const int second_inputs[] = {4, 5};
-  struct data_row *second_row = create_print_row(second_inputs, 2, 9);
-  if (second_row == NULL) {
-    dataset_destroy(data);
-    return NULL;
-  }
-  int second_status = dataset_append_row(data, second_row);
-  if (second_status != 0) {
-    data_row_destroy(second_row);
+  if (append_print_row(data, first_inputs, 3) != 0 || append_print_row(data, second_inputs, 9) != 0) {
     dataset_destroy(data);
     return NULL;
   }
   // Return the new dataset.
   return data;
+}
+
+/**
+ * Print the status of a call that has to print nothing, or not everything.
+ *
+ * @param int status
+ *   What the print function returned.
+ */
+static void print_status(int status) {
+  printf(" status %d\n", status);
+}
+
+/**
+ * Print a NULL entry, and an entry without a value, which have nothing to print.
+ *
+ * @param int (*print_entry)(const struct data_entry *)
+ *   The function that prints an entry.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS, or EXIT_FAILURE when the entry could not be created.
+ */
+static int print_missing_values(int (*print_entry)(const struct data_entry *)) {
+  printf("NULL entry:");
+  int status = print_entry(NULL);
+  print_status(status);
+  struct data_entry *empty_entry = data_entry_create(NULL);
+  if (empty_entry == NULL) {
+    fprintf(stderr, "The empty entry could not be created.\n");
+    return EXIT_FAILURE;
+  }
+  printf("empty entry:");
+  status = print_entry(empty_entry);
+  print_status(status);
+  // Destroy the entry; it holds no value to free.
+  data_entry_destroy(empty_entry);
+  return EXIT_SUCCESS;
 }
 
 /**
@@ -163,26 +154,13 @@ static int print_int_entry_cases(void) {
     }
     // Name the case, print the value and end the line.
     printf("input %d: ", case_values[i]);
-    data_entry_print_int(entry);
-    printf("\n");
+    const int status = data_entry_print_int(entry);
+    print_status(status);
     // Destroy the entry; it frees the value.
     data_entry_destroy(entry);
   }
-  // The NULL entry: the function writes its message and returns.
-  printf("NULL entry: ");
-  data_entry_print_int(NULL);
-  // The entry with no value: the same message.
-  printf("empty entry: ");
-  struct data_entry *empty_entry = data_entry_create(NULL);
-  if (empty_entry == NULL) {
-    fprintf(stderr, "data_entry_print_int: the empty entry could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  data_entry_print_int(empty_entry);
-  // Destroy the entry; it holds no value to free.
-  data_entry_destroy(empty_entry);
-  // Return success status.
-  return EXIT_SUCCESS;
+  // Without a value, the function prints nothing.
+  return print_missing_values(data_entry_print_int);
 }
 
 /**
@@ -214,32 +192,30 @@ static int print_string_entry_cases(void) {
     // Create the entry over the string.
     struct data_entry *entry = data_entry_create(string_copy);
     if (entry == NULL) {
-      free(string_copy);
+      allocator_free(string_copy);
       fprintf(stderr, "data_entry_print_string: the entry could not be created.\n");
       return EXIT_FAILURE;
     }
     // Name the case, print the string and end the line.
     printf("string '%s': ", case_values[i]);
-    data_entry_print_string(entry);
-    printf("\n");
+    const int status = data_entry_print_string(entry);
+    print_status(status);
     // Destroy the entry; it frees the string.
     data_entry_destroy(entry);
   }
-  // The NULL entry: the function writes its message and returns.
-  printf("NULL entry: ");
-  data_entry_print_string(NULL);
-  // The entry with no value: the same message.
-  printf("empty entry: ");
-  struct data_entry *empty_entry = data_entry_create(NULL);
-  if (empty_entry == NULL) {
-    fprintf(stderr, "data_entry_print_string: the empty entry could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  data_entry_print_string(empty_entry);
-  // Destroy the entry; it holds no value to free.
-  data_entry_destroy(empty_entry);
-  // Return success status.
-  return EXIT_SUCCESS;
+  // Without a value, the function prints nothing.
+  return print_missing_values(data_entry_print_string);
+}
+
+/**
+ * Destroy the vector of an entry, for the entry's destroy_value.
+ *
+ * @param void *value
+ *   The vector.
+ */
+static void destroy_vector_value(void *value) {
+  struct vector *vector_value = value;
+  vector_destroy(vector_value);
 }
 
 /**
@@ -275,32 +251,15 @@ static int print_vector_entry_cases(void) {
     fprintf(stderr, "data_entry_print_vector: the entry could not be created.\n");
     return EXIT_FAILURE;
   }
+  entry->destroy_value = destroy_vector_value;
   // Name the case, print the vector and end the line.
   printf("vector [1, 2, 3]: ");
-  data_entry_print_vector(entry);
-  printf("\n");
-  // Clean up: the vector needs its own destroy function, which frees its
-  // items; the data entry would free its block with free() only. Destroy the
-  // vector first, then clear the entry's pointer so the entry destroy does not
-  // free the vector block a second time.
-  vector_destroy(vector_value);
-  entry->data = NULL;
+  const int status = data_entry_print_vector(entry);
+  print_status(status);
+  // Destroy the entry; it destroys the vector with its items.
   data_entry_destroy(entry);
-  // The NULL entry: the function writes its message and returns.
-  printf("NULL entry: ");
-  data_entry_print_vector(NULL);
-  // The entry with no value: the same message.
-  printf("empty entry: ");
-  struct data_entry *empty_entry = data_entry_create(NULL);
-  if (empty_entry == NULL) {
-    fprintf(stderr, "data_entry_print_vector: the empty entry could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  data_entry_print_vector(empty_entry);
-  // Destroy the entry; it holds no value to free.
-  data_entry_destroy(empty_entry);
-  // Return success status.
-  return EXIT_SUCCESS;
+  // Without a value, the function prints nothing.
+  return print_missing_values(data_entry_print_vector);
 }
 
 /**
@@ -329,8 +288,8 @@ static int print_int_collection_case(const char *label, const int *values, int c
   }
   // Name the case, print the collection and end the line.
   printf("%s: ", label);
-  data_entries_print(entries, &data_entry_print_int);
-  printf("\n");
+  const int status = data_entries_print(entries, data_entry_print_int);
+  print_status(status);
   // Destroy the collection; it frees the entries.
   data_entries_destroy(entries);
   // Return success status.
@@ -338,10 +297,12 @@ static int print_int_collection_case(const char *label, const int *values, int c
 }
 
 /**
- * Print the collection case with a NULL slot in the middle.
+ * Print the collection case with a NULL slot in the middle, and then again with a
+ * first entry that has lost its value.
  *
  * The collection holds the entries 1 and 3 with a NULL slot between them; the
- * print skips the NULL slot and writes "1, 3".
+ * print skips the NULL slot and writes "1, 3". Without the value of the first
+ * entry it writes ", 3".
  *
  * @return int
  *   Returns EXIT_SUCCESS when the case ran, otherwise EXIT_FAILURE.
@@ -363,8 +324,14 @@ static int print_null_slot_collection_case(void) {
   }
   // Name the case, print the collection and end the line.
   printf("NULL slot: ");
-  data_entries_print(entries, &data_entry_print_int);
-  printf("\n");
+  int status = data_entries_print(entries, data_entry_print_int);
+  print_status(status);
+  // Take the value of the first entry away: its place stays empty.
+  allocator_free(entries->entries[0]->data);
+  entries->entries[0]->data = NULL;
+  printf("entry without a value: ");
+  status = data_entries_print(entries, data_entry_print_int);
+  print_status(status);
   // Destroy the collection; it frees the entries and skips the NULL slot.
   data_entries_destroy(entries);
   // Return success status.
@@ -396,8 +363,8 @@ static int print_first_slot_null_collection_case(void) {
   }
   // Name the case, print the collection and end the line.
   printf("NULL slots first: ");
-  data_entries_print(entries, &data_entry_print_int);
-  printf("\n");
+  const int status = data_entries_print(entries, data_entry_print_int);
+  print_status(status);
   data_entries_destroy(entries);
   return EXIT_SUCCESS;
 }
@@ -434,9 +401,9 @@ static int print_entries_cases(void) {
     return EXIT_FAILURE;
   }
   // The NULL-collection case: the function writes nothing.
-  printf("NULL collection: ");
-  data_entries_print(NULL, &data_entry_print_int);
-  printf("\n");
+  printf("NULL collection:");
+  int status = data_entries_print(NULL, data_entry_print_int);
+  print_status(status);
   // The NULL-print-function case: the function writes nothing.
   const int last_value[] = {1};
   struct data_entries *last_entries = create_int_entries(last_value, 1);
@@ -444,9 +411,9 @@ static int print_entries_cases(void) {
     fprintf(stderr, "data_entries_print: the test collection could not be created.\n");
     return EXIT_FAILURE;
   }
-  printf("NULL print function: ");
-  data_entries_print(last_entries, NULL);
-  printf("\n");
+  printf("NULL print function:");
+  status = data_entries_print(last_entries, NULL);
+  print_status(status);
   // Destroy the collection; it frees the entry.
   data_entries_destroy(last_entries);
   // Return success status.
@@ -454,11 +421,41 @@ static int print_entries_cases(void) {
 }
 
 /**
+ * Print a dataset with a missing value, and then without one of its collections.
+ *
+ * @param struct dataset *data
+ *   A dataset with two rows. The first row loses its first value and its outputs.
+ */
+static void print_incomplete_dataset(struct dataset *data) {
+  struct data_entry *first_entry = data->iterator->inputs->entries[0];
+  allocator_free(first_entry->data);
+  first_entry->data = NULL;
+  printf("an input without a value:\n");
+  int status = dataset_print(data, data_entry_print_int);
+  print_status(status);
+  // The same for an output: the inputs of this row can be printed.
+  struct data_entry *last_output = data->last->outputs->entries[0];
+  data_entry_destroy(data->iterator->inputs->entries[0]);
+  data->iterator->inputs->entries[0] = NULL;
+  allocator_free(last_output->data);
+  last_output->data = NULL;
+  printf("an output without a value:\n");
+  status = dataset_print(data, data_entry_print_int);
+  print_status(status);
+  // A row may have no collection at all.
+  data_entries_destroy(data->last->outputs);
+  data->last->outputs = NULL;
+  printf("a row without outputs:\n");
+  status = dataset_print(data, data_entry_print_int);
+  print_status(status);
+}
+
+/**
  * Print the output of dataset_print() for its cases.
  *
- * The cases print a dataset with two rows, an empty dataset and a NULL
- * dataset. Each dataset print writes its separator lines, its row count and
- * its rows; the NULL dataset writes the function's message.
+ * The cases print a dataset with two rows, the same one when parts of it are
+ * missing, an empty dataset, a dataset without a print function and a NULL dataset.
+ * The last two write nothing.
  *
  * @return int
  *   Returns EXIT_SUCCESS when every case ran, otherwise EXIT_FAILURE.
@@ -466,32 +463,31 @@ static int print_entries_cases(void) {
 static int print_dataset_cases(void) {
   // Name the section for the reader of the output.
   printf("=== dataset_print ===\n");
-  // The two-row dataset.
   struct dataset *data = create_two_row_dataset();
-  if (data == NULL) {
-    fprintf(stderr, "dataset_print: the two-row dataset could not be created.\n");
-    return EXIT_FAILURE;
-  }
-  // Name the case and print the dataset.
-  printf("two rows:\n");
-  dataset_print(data, &data_entry_print_int);
-  // Destroy the dataset; it frees the rows.
-  dataset_destroy(data);
-  // The empty dataset.
   struct dataset *empty_data = dataset_create();
-  if (empty_data == NULL) {
-    fprintf(stderr, "dataset_print: the empty dataset could not be created.\n");
+  if (data == NULL || empty_data == NULL) {
+    fprintf(stderr, "dataset_print: the datasets could not be created.\n");
+    dataset_destroy(data);
+    dataset_destroy(empty_data);
     return EXIT_FAILURE;
   }
-  // Name the case and print the dataset.
+  // Name each case and print the dataset.
+  printf("two rows:\n");
+  int status = dataset_print(data, data_entry_print_int);
+  print_status(status);
+  printf("NULL print function:");
+  status = dataset_print(data, NULL);
+  print_status(status);
+  print_incomplete_dataset(data);
   printf("empty:\n");
-  dataset_print(empty_data, &data_entry_print_int);
-  // Destroy the dataset.
+  status = dataset_print(empty_data, data_entry_print_int);
+  print_status(status);
+  printf("NULL:");
+  status = dataset_print(NULL, data_entry_print_int);
+  print_status(status);
+  // Destroy the datasets; this frees the rows.
+  dataset_destroy(data);
   dataset_destroy(empty_data);
-  // The NULL dataset: the function writes its message and returns.
-  printf("NULL:\n");
-  dataset_print(NULL, &data_entry_print_int);
-  // Return success status.
   return EXIT_SUCCESS;
 }
 

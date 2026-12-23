@@ -14,8 +14,11 @@ vectors.
   of its inputs and its outputs.
 - **Encoding:** `dataset_string_encode()`, `dataset_int_encode()` and `dataset_one_hot_encode()`
   each make a new dataset, and `dataset_encode()` does it with your own function.
-- **Printing:** `dataset_print()` shows every row, with a function that prints one entry.
+- **Printing:** `dataset_print()` shows every row, with a function that prints one entry. No other
+  function prints anything.
 - **Clear ownership:** a dataset owns its rows, and `dataset_destroy()` frees all of them.
+- **Clear failures:** an encoder that gives NULL says in `errno` whether the data was wrong or the
+  memory was missing.
 
 ## Requirements
 
@@ -23,8 +26,9 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [2.0.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v2.0.0) or later | vectors and matrices |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v3.0.0) or later | reads and builds texts |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v3.0.0) or later | vectors and matrices |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [4.0.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v4.0.0) or later | reads and builds texts |
 
 ## Installation
 
@@ -47,9 +51,10 @@ install version 1.0.3:
    ldconfig -p | grep libdataset.so
    ```
 
-To put the library into your program instead, link `libdataset.a` from the same release, and those
-of the libraries above. To build both yourself, clone the repository and run
-`.github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
+To put the library into your program instead, link `libdataset.a` from the same release, and after
+it `libmatrixmath.a`, `libstr.a` and `liballocator.a`, in this order. To build both yourself, clone
+the repository and run `.github/build.sh install`, which writes to `/usr/local`, or to the folder in
+`PREFIX`.
 
 ## Usage
 
@@ -108,7 +113,7 @@ int main(void) {
   }
 
   // The characters to encode. A character's place in this list is its number.
-  char tokens[] = "0123456789";
+  const char tokens[] = "0123456789";
   int tokens_size = (int)strlen(tokens);
 
   // Each step makes a new dataset. A step whose input is NULL returns NULL,
