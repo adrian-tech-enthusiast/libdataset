@@ -123,6 +123,12 @@ struct data_entries *data_entries_create(int size) {
   }
   // Set the size of the collection.
   new_entries->size = size;
+  // An empty collection has no array: malloc() of 0 bytes may return NULL, and
+  // that would look like missing memory.
+  if (size == 0) {
+    new_entries->entries = NULL;
+    return new_entries;
+  }
   // Allocate memory for the array of pointers to data_entry structures.
   size_t entry_size = sizeof(struct data_entry *);
   new_entries->entries = malloc((size_t)size * entry_size);
@@ -164,14 +170,16 @@ void data_entries_print(struct data_entries *entries, void (*print_entry)(struct
     return;
   }
   // Iterate over each data_entry and print it using the provided print function.
+  int printed_entries = 0;
   for (int i = 0; i < entries->size; i++) {
     if (entries->entries[i] != NULL) {
-      // Print a comma and space to separate input values after the first one.
-      if (i != 0) {
+      // Print a comma and space when an entry was printed before.
+      if (printed_entries > 0) {
         printf(", ");
       }
       // Print the current data_entry.
       print_entry(entries->entries[i]);
+      printed_entries++;
     }
   }
 }
@@ -294,6 +302,16 @@ void dataset_print(struct dataset *data, void (*print_entry)(struct data_entry *
 int dataset_append_row(struct dataset *data, struct data_row *row) {
   // Check if the input params are valid.
   if (data == NULL || row == NULL) {
+    return -1;
+  }
+  // Refuse a row that is in a dataset already: it would follow itself, or leave
+  // the other rows behind. A row in the middle has neighbours, and the last row
+  // is the only one that may have none.
+  if (row->previous != NULL || row->next != NULL || row == data->last) {
+    return -1;
+  }
+  // Refuse the row when the count can't grow.
+  if (data->size == INT_MAX) {
     return -1;
   }
   if (data->last == NULL) {
@@ -595,6 +613,14 @@ static void data_entries_collection_destroy(struct data_entries **entries_collec
  *   A new data entries containing the encoded values, or NULL on failure.
  */
 static struct data_entries *data_entries_encode(struct data_entries *raw_entries, char *tokens, int tokens_size, struct data_entries *(*encode_entry)(struct data_entry *, char *, int)) {
+  // A row may have no collection here; there is nothing to encode then.
+  if (raw_entries == NULL) {
+    return NULL;
+  }
+  // An empty collection stays empty.
+  if (raw_entries->size == 0) {
+    return data_entries_create(0);
+  }
   // Allocate memory for an array of encoded entries.
   struct data_entries **entries_collection = data_entries_collection_create(raw_entries->size);
   if (entries_collection == NULL) {
@@ -687,7 +713,7 @@ static struct data_row *data_row_encode(struct data_row *raw_row, char *tokens, 
 /** {@inheritdoc} */
 struct dataset *dataset_encode(struct dataset *raw_dataset, char *tokens, int tokens_size, struct data_entries *(*encode_entry)(struct data_entry *, char *, int)) {
   // Check if the input parameters are NULL or invalid.
-  if (raw_dataset == NULL) {
+  if (raw_dataset == NULL || encode_entry == NULL) {
     return NULL;
   }
   // Create a new dataset to hold the encoded rows.
@@ -702,6 +728,8 @@ struct dataset *dataset_encode(struct dataset *raw_dataset, char *tokens, int to
     // Encode the current row and append the row to the encoded dataset.
     struct data_row *encoded_row = data_row_encode(current, tokens, tokens_size, encode_entry);
     if (encoded_row == NULL || dataset_append_row(encoded_dataset, encoded_row) != 0) {
+      // A row that was refused belongs to no dataset yet.
+      data_row_destroy(encoded_row);
       dataset_destroy(encoded_dataset);
       return NULL;
     }
