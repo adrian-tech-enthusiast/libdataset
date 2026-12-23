@@ -407,9 +407,7 @@ static int run_data_entry_destroy_unit_tests(void) {
  * Check that data_entries_create() still creates a collection for a size of
  * zero: the create refuses only negative sizes.
  *
- * The collection must hold the size zero. Its entries array is a zero-byte
- * block, and the C standard leaves what malloc(0) returns implementation-
- * defined, so the check does not assert on that pointer.
+ * The collection must hold the size zero and no entries array.
  *
  * @return int
  *   Returns EXIT_SUCCESS if the case passes, otherwise EXIT_FAILURE.
@@ -421,9 +419,9 @@ static int check_data_entries_create_zero_size(void) {
     printf("[Failed] data_entries_create(0) failed: the empty collection could not be created.\n");
     return EXIT_FAILURE;
   }
-  // The collection must hold the requested size.
-  if (entries->size != 0) {
-    printf("[Failed] data_entries_create(0) failed: the size is wrong.\n");
+  // The collection must hold the requested size, and no array.
+  if (entries->size != 0 || entries->entries != NULL) {
+    printf("[Failed] data_entries_create(0) failed: the size or the entries array is wrong.\n");
     data_entries_destroy(entries);
     return EXIT_FAILURE;
   }
@@ -906,10 +904,96 @@ static int check_dataset_after_second_append(struct dataset *data, struct data_r
 }
 
 /**
+ * Append a row that must be refused, and check that nothing changes.
+ *
+ * @param const char *name
+ *   Why the row must be refused.
+ * @param struct dataset *data
+ *   The dataset.
+ * @param struct data_row *row
+ *   The row.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if the row is refused and neither the dataset nor the
+ *   row changed, otherwise EXIT_FAILURE.
+ */
+static int check_refused_row(const char *name, struct dataset *data, struct data_row *row) {
+  const struct dataset data_before = *data;
+  const struct data_row row_before = *row;
+  const int status = dataset_append_row(data, row);
+  const int dataset_changed = (data->size != data_before.size || data->iterator != data_before.iterator || data->last != data_before.last);
+  const int row_changed = (row->previous != row_before.previous || row->next != row_before.next);
+  // Put the links back: a row that follows itself could not be destroyed.
+  *data = data_before;
+  *row = row_before;
+  if (status != -1 || dataset_changed != 0 || row_changed != 0) {
+    printf("[Failed] dataset_append_row() of %s returned %d; expected -1 and no change.\n", name, status);
+    return EXIT_FAILURE;
+  }
+  printf("[Passed] dataset_append_row() of %s is -1, and nothing changes.\n", name);
+  return EXIT_SUCCESS;
+}
+
+/**
+ * Check that dataset_append_row() refuses a row that is in a dataset already,
+ * and any row when the count of the rows can't grow.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if every row is refused, otherwise EXIT_FAILURE.
+ */
+static int check_append_row_refuses_rows(void) {
+  // Two empty datasets on the stack, and two rows.
+  struct dataset data = {.size = 0, .iterator = NULL, .last = NULL};
+  struct dataset other_data = {.size = 0, .iterator = NULL, .last = NULL};
+  struct data_row *rows[] = {data_row_create(), data_row_create()};
+  if (rows[0] == NULL || rows[1] == NULL) {
+    printf("[Failed] dataset_append_row(): the refused rows could not be created.\n");
+    data_row_destroy(rows[0]);
+    data_row_destroy(rows[1]);
+    return EXIT_FAILURE;
+  }
+  int exit_status = EXIT_SUCCESS;
+  // The count is full. The row stays free for the next steps.
+  data.size = INT_MAX;
+  if (check_refused_row("one more row than an int counts", &data, rows[0]) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  data.size = 0;
+  // The only row of the dataset has no neighbours yet.
+  const int first_status = dataset_append_row(&data, rows[0]);
+  if (check_refused_row("the only row", &data, rows[0]) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  // With two rows, the first one has a next row and the last one a previous one.
+  const int second_status = dataset_append_row(&data, rows[1]);
+  if (first_status != 0 || second_status != 0) {
+    printf("[Failed] dataset_append_row() refused a new row.\n");
+    exit_status = EXIT_FAILURE;
+  }
+  if (check_refused_row("the first of two rows", &data, rows[0]) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  if (check_refused_row("the last of two rows", &data, rows[1]) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  // Another dataset must refuse them too.
+  if (check_refused_row("the first row of another dataset", &other_data, rows[0]) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  if (check_refused_row("the last row of another dataset", &other_data, rows[1]) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  data_row_destroy(rows[0]);
+  data_row_destroy(rows[1]);
+  return exit_status;
+}
+
+/**
  * Test dataset_append_row().
  *
  * The function must reject a NULL dataset or row (see
- * check_append_row_rejects_null()). The first row becomes the first and the
+ * check_append_row_rejects_null()), and a row that it can't append (see
+ * check_append_row_refuses_rows()). The first row becomes the first and the
  * last row; the second row links after the first; the size grows by one and
  * the iterator keeps pointing at the first row.
  *
@@ -921,6 +1005,9 @@ static int run_dataset_append_row_unit_tests(void) {
   printf("------------------- dataset_append_row(x, x) -------------------\n");
   // The exit status of the NULL cases below.
   int exit_status = check_append_row_rejects_null();
+  if (check_append_row_refuses_rows() == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
   // Create the dataset to append to.
   struct dataset *data = dataset_create();
   if (data == NULL) {
@@ -1019,9 +1106,117 @@ static int check_encoded_dataset_row(struct data_row *encoded_row) {
 }
 
 /**
+ * Check that dataset_encode() refuses a missing dataset and a missing encoder.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if both give NULL, otherwise EXIT_FAILURE.
+ */
+static int check_encode_refuses_null(void) {
+  int exit_status = EXIT_SUCCESS;
+  if (dataset_encode(NULL, NULL, 0, &encode_entry_add_one) != NULL) {
+    printf("[Failed] dataset_encode(NULL, x, x, x) failed: expected NULL.\n");
+    exit_status = EXIT_FAILURE;
+  } else {
+    printf("[Passed] dataset_encode(NULL, x, x, x) is NULL.\n");
+  }
+  // With a row to encode, a missing encoder would be called.
+  const int inputs[] = {2, 3};
+  struct dataset *data = create_test_dataset(inputs, 2, 5);
+  if (data == NULL) {
+    printf("[Failed] dataset_encode(): the test dataset could not be created.\n");
+    return EXIT_FAILURE;
+  }
+  if (dataset_encode(data, NULL, 0, NULL) != NULL) {
+    printf("[Failed] dataset_encode(x, x, x, NULL) failed: expected NULL.\n");
+    exit_status = EXIT_FAILURE;
+  } else {
+    printf("[Passed] dataset_encode(x, x, x, NULL) is NULL.\n");
+  }
+  dataset_destroy(data);
+  return exit_status;
+}
+
+/**
+ * Check that dataset_encode() refuses a row without inputs or without outputs.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if each such row gives NULL, otherwise EXIT_FAILURE.
+ */
+static int check_encode_refuses_incomplete_rows(void) {
+  const char *names[] = {"no inputs", "no outputs", "no inputs and no outputs"};
+  const int without_inputs[] = {1, 0, 1};
+  const int without_outputs[] = {0, 1, 1};
+  const size_t case_count = sizeof(names) / sizeof(names[0]);
+  int exit_status = EXIT_SUCCESS;
+  for (size_t i = 0; i < case_count; i++) {
+    const int inputs[] = {2, 3};
+    struct dataset *data = create_test_dataset(inputs, 2, 5);
+    if (data == NULL) {
+      printf("[Failed] dataset_encode(): the test dataset could not be created.\n");
+      return EXIT_FAILURE;
+    }
+    // Take the collections away.
+    if (without_inputs[i] == 1) {
+      data_entries_destroy(data->iterator->inputs);
+      data->iterator->inputs = NULL;
+    }
+    if (without_outputs[i] == 1) {
+      data_entries_destroy(data->iterator->outputs);
+      data->iterator->outputs = NULL;
+    }
+    struct dataset *encoded_dataset = dataset_encode(data, NULL, 0, &encode_entry_add_one);
+    if (encoded_dataset != NULL) {
+      printf("[Failed] dataset_encode() of a row with %s failed: expected NULL.\n", names[i]);
+      exit_status = EXIT_FAILURE;
+    } else {
+      printf("[Passed] dataset_encode() of a row with %s is NULL.\n", names[i]);
+    }
+    dataset_destroy(encoded_dataset);
+    dataset_destroy(data);
+  }
+  return exit_status;
+}
+
+/**
+ * Check that dataset_encode() encodes a row of two empty collections.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if the encoded row has two empty collections, otherwise
+ *   EXIT_FAILURE.
+ */
+static int check_encode_of_empty_collections(void) {
+  struct dataset *data = dataset_create();
+  struct data_row *row = data_row_create();
+  const int status = dataset_append_row(data, row);
+  if (status != 0) {
+    printf("[Failed] dataset_encode(): the row for the empty collections could not be created.\n");
+    data_row_destroy(row);
+    dataset_destroy(data);
+    return EXIT_FAILURE;
+  }
+  row->inputs = data_entries_create(0);
+  row->outputs = data_entries_create(0);
+  struct dataset *encoded_dataset = dataset_encode(data, NULL, 0, &encode_entry_add_one);
+  int exit_status = EXIT_FAILURE;
+  if (encoded_dataset != NULL && encoded_dataset->size == 1) {
+    // Look at the two collections of the one row.
+    const struct data_entries *inputs = encoded_dataset->iterator->inputs;
+    const struct data_entries *outputs = encoded_dataset->iterator->outputs;
+    if (inputs != NULL && outputs != NULL && inputs->size + outputs->size == 0) {
+      exit_status = EXIT_SUCCESS;
+    }
+  }
+  printf("[%s] dataset_encode() of empty collections gives empty collections.\n", (exit_status == EXIT_SUCCESS) ? "Passed" : "Failed");
+  dataset_destroy(encoded_dataset);
+  dataset_destroy(data);
+  return exit_status;
+}
+
+/**
  * Test dataset_encode().
  *
- * A NULL dataset must return NULL. The other case encodes a one-row dataset
+ * A NULL dataset, a NULL encoder and a row without inputs or outputs must return
+ * NULL, and empty collections stay empty. The other case encodes a one-row dataset
  * with the test encoder, which adds one to every value: the encoded dataset
  * must hold the one row with the encoded inputs and output.
  *
@@ -1031,14 +1226,14 @@ static int check_encoded_dataset_row(struct data_row *encoded_row) {
 static int run_dataset_encode_unit_tests(void) {
   // Show friendly message.
   printf("------------------- dataset_encode(x, x, x, x) -------------------\n");
-  // The exit status of the cases below.
-  int exit_status = EXIT_SUCCESS;
-  // A NULL dataset: the encode must return NULL.
-  if (dataset_encode(NULL, NULL, 0, &encode_entry_add_one) != NULL) {
-    printf("[Failed] dataset_encode(NULL, x, x, x) failed: expected NULL.\n");
+  // The exit status of the cases below. A NULL dataset or encoder comes first.
+  int exit_status = check_encode_refuses_null();
+  // Rows without a collection, and rows with empty ones.
+  if (check_encode_refuses_incomplete_rows() == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
-  } else {
-    printf("[Passed] dataset_encode(NULL, x, x, x) is NULL.\n");
+  }
+  if (check_encode_of_empty_collections() == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
   }
   // The raw dataset: one row with two inputs and one output.
   const int raw_inputs[] = {2, 3};

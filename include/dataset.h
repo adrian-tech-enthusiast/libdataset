@@ -50,7 +50,7 @@ struct data_entries {
   int size;
 
   /**
-   * Array of pointers to data entries.
+   * Array of pointers to data entries, or NULL when the size is 0.
    *
    * @var struct data_entry **entries.
    */
@@ -166,7 +166,8 @@ void data_entry_destroy(struct data_entry *entry);
  * Creates a collection of data entries with the specified size.
  *
  * A negative size is refused: the function returns NULL before any
- * allocation. A size of zero creates an empty collection.
+ * allocation. A size of zero creates an empty collection, whose entries array is
+ * NULL.
  *
  * @param int size
  *   The number of data entries to create; it must not be negative.
@@ -227,13 +228,19 @@ void dataset_destroy(struct dataset *data);
  * This function adds a new row to the end of the dataset. It uses the last_row
  * property to quickly find the current last row and attach the new row.
  *
+ * The dataset owns the row from then on. A row can be in one dataset only, and
+ * only once: a row that has a previous or a next row, or that is the dataset's
+ * last row, is refused. The function can't see that a row is the only one of
+ * another dataset, so the caller must not append such a row.
+ *
  * @param struct dataset *data
  *   A pointer to the dataset to which the row will be appended.
  * @param struct data_row *row
  *   A pointer to the row to be appended to the dataset.
  *
  * @return int
- *   Returns 0 on success, or -1 if the operation fails (e.g., if data or new_row is NULL).
+ *   Returns 0 on success. Returns -1, and changes nothing, if data or row is NULL,
+ *   if the row is in a dataset already, or if the dataset has INT_MAX rows.
  */
 int dataset_append_row(struct dataset *data, struct data_row *row);
 
@@ -275,6 +282,8 @@ void data_entry_print_vector(struct data_entry *entry);
  *
  * This function will iterate over each data entry in the collection and
  * call the provided print function to display the content of each entry.
+ * A slot without an entry is left out, and a comma and a space stand between two
+ * printed entries.
  *
  * @param struct data_entries *entries
  *   A pointer to the collection of data entries to be printed.
@@ -306,6 +315,9 @@ void dataset_print(struct dataset *data, void (*print_entry)(struct data_entry *
  * `encode_entry` function. The function iterates through each row of the raw dataset,
  * encodes the data entries, and constructs the new encoded dataset.
  *
+ * Every row needs its inputs and its outputs. Either may be an empty collection,
+ * which stays empty. The same holds for the three encoders below.
+ *
  * @param struct dataset *raw_dataset
  *   A pointer to the raw dataset to be encoded. The dataset should not be NULL.
  * @param char *tokens
@@ -321,6 +333,7 @@ void dataset_print(struct dataset *data, void (*print_entry)(struct data_entry *
  *
  * @return struct dataset*
  *   A pointer to the newly created dataset containing the encoded data. Returns NULL if
+ *   raw_dataset or encode_entry is NULL, if a row has no inputs or no outputs, or if
  *   any errors occur during encoding or memory allocation failures.
  */
 struct dataset *dataset_encode(struct dataset *raw_dataset, char *tokens, int tokens_size, struct data_entries *(*encode_entry)(struct data_entry *, char *, int));

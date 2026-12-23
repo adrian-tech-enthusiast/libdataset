@@ -25,13 +25,16 @@ void *__real_malloc(size_t size);
  *
  * The linker redirects every malloc call in the app here
  * (-Wl,--wrap=malloc). It counts the call and either fails it, when the test
- * asked for this call number to fail, or serves it from the real allocator.
+ * asked for this call number to fail, or serves it from the real allocator. A
+ * call for 0 bytes gets NULL, as the C standard allows: an empty collection must
+ * work on such a system too.
  *
  * @param size_t size
  *   The number of bytes to allocate.
  *
  * @return void*
- *   The allocated block, or NULL for the call number the test asked to fail.
+ *   The allocated block, or NULL for 0 bytes and for the call number the test
+ *   asked to fail.
  */
 void *__wrap_malloc(size_t size);
 
@@ -67,6 +70,10 @@ void *__wrap_malloc(size_t size) {
   call_count = call_count + 1;
   // Fail the call the test asked for, and only that one.
   if (fail_call_number != 0 && call_count == fail_call_number) {
+    return NULL;
+  }
+  // Give no block for 0 bytes.
+  if (size == 0) {
     return NULL;
   }
   // Serve the call from the real allocator.
