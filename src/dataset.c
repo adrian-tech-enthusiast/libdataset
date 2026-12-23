@@ -523,11 +523,8 @@ static struct data_entries *data_entry_one_hot_encode(struct data_entry *entry, 
   // Initialize the vector with the one-hot encoded representation.
   for (int index = 0; index < tokens_size; index++) {
     int encoded_value = (index == value) ? 1 : 0;
-    if (vector_set(one_hot_vector, index, encoded_value) == NULL) {
-      // Clean up if setting the vector value fails.
-      vector_destroy(one_hot_vector);
-      return NULL;
-    }
+    // The result says nothing new: each index is inside the new vector.
+    (void)vector_set(one_hot_vector, index, encoded_value);
   }
   // Create a new `data_entries` structure to hold the one-hot encoded vector.
   struct data_entries *encoded_entries = data_entries_create(1);
@@ -578,15 +575,11 @@ static struct data_entries **data_entries_collection_create(int size) {
  * Frees the memory allocated for the entries_collection array and its contents.
  *
  * @param struct data_entries **entries_collection
- *   The array of data_entries to be destroyed.
+ *   The array of data_entries to be destroyed; never NULL.
  * @param int size
  *   The number of entries in the collection.
  */
 static void data_entries_collection_destroy(struct data_entries **entries_collection, int size) {
-  if (entries_collection == NULL) {
-    // No action needed if the collection is NULL.
-    return;
-  }
   // Free each data_entries in the array.
   for (int i = 0; i < size; i++) {
     if (entries_collection[i] != NULL) {

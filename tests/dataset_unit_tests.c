@@ -1658,32 +1658,33 @@ static int check_one_hot_encoded_dataset_row(struct data_row *encoded_row) {
 }
 
 /**
- * Check that dataset_one_hot_encode() rejects a value outside the tokens.
- *
- * The dataset holds the index 3 over three tokens; the encode must return
- * NULL.
+ * Check that dataset_one_hot_encode() returns NULL for a value that has no place
+ * among the tokens, and for a token count that leaves no place at all.
  *
  * @return int
- *   Returns EXIT_SUCCESS if the check passes, otherwise EXIT_FAILURE.
+ *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
  */
 static int check_one_hot_out_of_range_value(void) {
-  // The exit status of the case below.
+  const int values[] = {3, -1, 0, 0};
+  const int token_counts[] = {3, 3, 0, -1};
   int exit_status = EXIT_SUCCESS;
-  // A value outside the tokens: the encode must return NULL.
-  const int out_of_range_inputs[] = {3};
-  struct dataset *out_of_range_dataset = create_test_dataset(out_of_range_inputs, 1, 0);
-  if (out_of_range_dataset == NULL) {
-    printf("[Failed] dataset_one_hot_encode(): the test dataset could not be created.\n");
-    return EXIT_FAILURE;
+  for (int i = 0; i < 4; i++) {
+    // The output fits whenever there is a token, so only the input can fail.
+    struct dataset *int_dataset = create_test_dataset(&values[i], 1, 0);
+    if (int_dataset == NULL) {
+      printf("[Failed] dataset_one_hot_encode(): the test dataset could not be created.\n");
+      return EXIT_FAILURE;
+    }
+    struct dataset *one_hot_dataset = dataset_one_hot_encode(int_dataset, token_counts[i]);
+    if (one_hot_dataset != NULL) {
+      printf("[Failed] dataset_one_hot_encode() of %d over %d tokens failed: expected NULL.\n", values[i], token_counts[i]);
+      exit_status = EXIT_FAILURE;
+    } else {
+      printf("[Passed] dataset_one_hot_encode() of %d over %d tokens is NULL.\n", values[i], token_counts[i]);
+    }
+    dataset_destroy(one_hot_dataset);
+    dataset_destroy(int_dataset);
   }
-  if (dataset_one_hot_encode(out_of_range_dataset, 3) != NULL) {
-    printf("[Failed] dataset_one_hot_encode() failed: expected NULL for the value outside the tokens.\n");
-    exit_status = EXIT_FAILURE;
-  } else {
-    printf("[Passed] dataset_one_hot_encode() is NULL for the value outside the tokens.\n");
-  }
-  // Destroy the dataset.
-  dataset_destroy(out_of_range_dataset);
   // Return exit status.
   return exit_status;
 }
@@ -1763,13 +1764,6 @@ static int run_dataset_one_hot_encode_unit_tests(void) {
 }
 
 /**
- * The encoder failure checks need the test build's malloc wrapper (see
- * tests/malloc_wrapper.c), which counts the allocation calls and can fail one
- * of them; every other build compiles them away.
- */
-#ifdef LIBDATASET_TEST_MALLOC_WRAPPER
-
-/**
  * Encode a dataset of strings, with the ten digits as the tokens.
  *
  * @param struct dataset *string_dataset
@@ -1796,6 +1790,131 @@ static struct dataset *encode_with_digits(struct dataset *string_dataset) {
 static struct dataset *encode_over_three_tokens(struct dataset *int_dataset) {
   return dataset_one_hot_encode(int_dataset, 3);
 }
+
+/**
+ * Check that an encoder refuses a dataset in which an entry lacks its value, and
+ * then one in which the whole entry is missing.
+ *
+ * @param const char *encoder_name
+ *   The name of the encoder, for the report.
+ * @param struct dataset *raw_dataset
+ *   A dataset of one row, whose first input is taken away. It is destroyed.
+ * @param struct dataset *(*encode)(struct dataset *)
+ *   The encoder.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if both are refused, otherwise EXIT_FAILURE.
+ */
+static int check_encoder_refuses_missing_entries(const char *encoder_name, struct dataset *raw_dataset, struct dataset *(*encode)(struct dataset *)) {
+  const char *names[] = {"an entry without a value", "a slot without an entry"};
+  int exit_status = EXIT_SUCCESS;
+  if (raw_dataset == NULL) {
+    printf("[Failed] %s(): the test dataset could not be created.\n", encoder_name);
+    return EXIT_FAILURE;
+  }
+  struct data_entry **first_slot = &raw_dataset->iterator->inputs->entries[0];
+  for (int i = 0; i < 2; i++) {
+    if (i == 0) {
+      free((*first_slot)->data);
+      (*first_slot)->data = NULL;
+    } else {
+      data_entry_destroy(*first_slot);
+      *first_slot = NULL;
+    }
+    struct dataset *encoded_dataset = encode(raw_dataset);
+    if (encoded_dataset != NULL) {
+      printf("[Failed] %s() with %s failed: expected NULL.\n", encoder_name, names[i]);
+      exit_status = EXIT_FAILURE;
+    } else {
+      printf("[Passed] %s() with %s is NULL.\n", encoder_name, names[i]);
+    }
+    dataset_destroy(encoded_dataset);
+  }
+  dataset_destroy(raw_dataset);
+  return exit_status;
+}
+
+/**
+ * Check that dataset_int_encode() gives -1 for each character that isn't in the
+ * tokens, and for every character when there are no tokens.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if all cases pass, otherwise EXIT_FAILURE.
+ */
+static int check_int_encode_unknown_characters(void) {
+  // The third character stands behind the two that count.
+  char tokens[] = "01x";
+  const char *names[] = {"a character outside the tokens", "a token count of 0", "missing tokens"};
+  char *token_sets[] = {tokens, tokens, NULL};
+  const int token_counts[] = {2, 0, 2};
+  const int expected[][3] = {{0, -1, 1}, {-1, -1, -1}, {-1, -1, -1}};
+  const char *strings[] = {"0x1"};
+  struct dataset *string_dataset = create_test_string_dataset(strings, 1, "0");
+  int exit_status = EXIT_SUCCESS;
+  for (int i = 0; i < 3; i++) {
+    struct dataset *encoded_dataset = dataset_int_encode(string_dataset, token_sets[i], token_counts[i]);
+    if (encoded_dataset == NULL || encoded_dataset->iterator->inputs->size != 3) {
+      printf("[Failed] dataset_int_encode() with %s failed: expected 3 entries.\n", names[i]);
+      dataset_destroy(encoded_dataset);
+      exit_status = EXIT_FAILURE;
+      continue;
+    }
+    // Compare the three numbers.
+    int wrong_count = 0;
+    for (int j = 0; j < 3; j++) {
+      const int *number = (const int *)encoded_dataset->iterator->inputs->entries[j]->data;
+      wrong_count += (*number != expected[i][j]);
+    }
+    if (wrong_count > 0) {
+      printf("[Failed] dataset_int_encode() with %s failed: %d of 3 numbers are wrong.\n", names[i], wrong_count);
+      exit_status = EXIT_FAILURE;
+    } else {
+      printf("[Passed] dataset_int_encode() with %s gives -1 for it.\n", names[i]);
+    }
+    dataset_destroy(encoded_dataset);
+  }
+  dataset_destroy(string_dataset);
+  return exit_status;
+}
+
+/**
+ * Check what the three encoders do with entries that they can't encode.
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS if all checks pass, otherwise EXIT_FAILURE.
+ */
+static int run_encoder_refusals_unit_tests(void) {
+  // Show friendly message.
+  printf("------------------- encoders: entries that can't be encoded -------------------\n");
+  const char *strings[] = {"012", "9"};
+  const int numbers[] = {1, 2};
+  struct dataset *string_dataset = create_test_string_dataset(strings, 2, "5");
+  struct dataset *number_dataset = create_test_dataset(numbers, 2, 0);
+  struct dataset *index_dataset = create_test_dataset(numbers, 2, 0);
+  int exit_status = EXIT_SUCCESS;
+  if (check_encoder_refuses_missing_entries("dataset_int_encode", string_dataset, encode_with_digits) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  if (check_encoder_refuses_missing_entries("dataset_string_encode", number_dataset, dataset_string_encode) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  if (check_encoder_refuses_missing_entries("dataset_one_hot_encode", index_dataset, encode_over_three_tokens) == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  if (check_int_encode_unknown_characters() == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  printf("\n");
+  // Return exit status.
+  return exit_status;
+}
+
+/**
+ * The encoder failure checks need the test build's malloc wrapper (see
+ * tests/malloc_wrapper.c), which counts the allocation calls and can fail one
+ * of them; every other build compiles them away.
+ */
+#ifdef LIBDATASET_TEST_MALLOC_WRAPPER
 
 /**
  * Fail each allocation of an encoder in turn, and require NULL each time.
@@ -2008,6 +2127,9 @@ static int run_encoding_unit_tests(void) {
     exit_status = EXIT_FAILURE;
   }
   if (run_dataset_one_hot_encode_unit_tests() == EXIT_FAILURE) {
+    exit_status = EXIT_FAILURE;
+  }
+  if (run_encoder_refusals_unit_tests() == EXIT_FAILURE) {
     exit_status = EXIT_FAILURE;
   }
 #ifdef LIBDATASET_TEST_MALLOC_WRAPPER
