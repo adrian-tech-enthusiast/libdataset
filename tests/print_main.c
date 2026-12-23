@@ -372,12 +372,43 @@ static int print_null_slot_collection_case(void) {
 }
 
 /**
+ * Print the collection case with NULL slots before the first entry.
+ *
+ * The collection holds two NULL slots, the entry 3, a NULL slot and the entry 5;
+ * a comma stands only between two printed entries, so the print writes "3, 5".
+ *
+ * @return int
+ *   Returns EXIT_SUCCESS when the case ran, otherwise EXIT_FAILURE.
+ */
+static int print_first_slot_null_collection_case(void) {
+  struct data_entries *entries = data_entries_create(5);
+  if (entries == NULL) {
+    fprintf(stderr, "data_entries_print: the test collection could not be created.\n");
+    return EXIT_FAILURE;
+  }
+  // Fill the third and the last slot; the others stay NULL.
+  entries->entries[2] = data_entry_create_int(3);
+  entries->entries[4] = data_entry_create_int(5);
+  if (entries->entries[2] == NULL || entries->entries[4] == NULL) {
+    data_entries_destroy(entries);
+    fprintf(stderr, "data_entries_print: the test entries could not be created.\n");
+    return EXIT_FAILURE;
+  }
+  // Name the case, print the collection and end the line.
+  printf("NULL slots first: ");
+  data_entries_print(entries, &data_entry_print_int);
+  printf("\n");
+  data_entries_destroy(entries);
+  return EXIT_SUCCESS;
+}
+
+/**
  * Print the output of data_entries_print() for its cases.
  *
  * The cases print a collection of three entries, one entry, a collection with
- * a NULL slot, a NULL collection and a NULL print function. The first three
- * write the entries in order, separated by a comma and a space; the last two
- * write nothing.
+ * a NULL slot, one that begins with NULL slots, a NULL collection and a NULL
+ * print function. The first four write the entries in order, separated by a
+ * comma and a space; the last two write nothing.
  *
  * @return int
  *   Returns EXIT_SUCCESS when every case ran, otherwise EXIT_FAILURE.
@@ -396,6 +427,10 @@ static int print_entries_cases(void) {
   }
   // The NULL-slot case.
   if (print_null_slot_collection_case() == EXIT_FAILURE) {
+    return EXIT_FAILURE;
+  }
+  // The case with NULL slots before the first entry.
+  if (print_first_slot_null_collection_case() == EXIT_FAILURE) {
     return EXIT_FAILURE;
   }
   // The NULL-collection case: the function writes nothing.
