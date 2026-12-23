@@ -6,11 +6,6 @@ src/dataset.c | data_entry_string_encode | if (string_value == NULL) { | only wh
 src/dataset.c | data_entry_string_encode | return NULL; | only when an allocation in libstr fails: #57
 src/dataset.c | data_entry_one_hot_encode | if (one_hot_vector == NULL) { | only when an allocation in libmatrixmath fails: #57
 src/dataset.c | data_entry_one_hot_encode | return NULL; | only when an allocation in libmatrixmath fails: #57
-src/dataset.c | data_entry_one_hot_encode | if (vector_set(one_hot_vector, index, encoded_value) == NULL) { | no test can reach it: each index is inside the new vector
-src/dataset.c | data_entry_one_hot_encode | vector_destroy(one_hot_vector); | no test can reach it: each index is inside the new vector
-src/dataset.c | data_entry_one_hot_encode | return NULL; | no test can reach it: each index is inside the new vector
-src/dataset.c | data_entries_collection_destroy | if (entries_collection == NULL) { | no test can reach it: both callers have a collection
-src/dataset.c | data_entries_collection_destroy | return; | no test can reach it: both callers have a collection
 src/dataset.c | data_entries_encode | } else if (entries_collection[i]->size > INT_MAX - encoded_entries_size) { | only for more than 2 billion encoded entries, which need 16 GB
 src/dataset.c | data_entries_encode | failed = 1; | only for more than 2 billion encoded entries, which need 16 GB
 src/dataset.c | dataset_encode | if (encoded_row == NULL || dataset_append_row(encoded_dataset, encoded_row) != 0) { | its last way only for more than 2 billion rows: a new row is refused for nothing else
