@@ -3,15 +3,21 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <test.h>
 #include "../include/dataset.h"
 #include "allocation_unit_tests.h"
+
+/**
+ * Room for the name of a check: its text and some numbers.
+ */
+#define NAME_SIZE 192
 
 /**
  * One job that creates something, and frees it.
  */
 struct creating_job {
   /**
-   * What the job is, for the pass or fail line.
+   * What the job is, for the lines of its checks.
    *
    * @var const char *name.
    */
@@ -99,13 +105,15 @@ static int create_dataset_with_row(void) {
  *   The counter behind the allocator. It has no block now.
  *
  * @return int
- *   The number of failures: 0 or 1.
+ *   The number of failures.
  */
 static int check_creating(const struct creating_job *job, struct allocator_counter *counter) {
   const size_t earlier_call_count = allocator_counter_calls(counter);
   const int status = job->run();
   const size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
-  int is_right = (status == 0 && call_count == job->call_count);
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "it asks for memory %zu times (%zu)", job->call_count, call_count);
+  int failures = unit_test_report(job->name, status == 0 && call_count == job->call_count, name);
   for (size_t i = 1; i <= call_count; i++) {
     allocator_counter_fail_once(counter, i);
     const int status_of_one = job->run();
@@ -113,13 +121,11 @@ static int check_creating(const struct creating_job *job, struct allocator_count
     const int status_of_all = job->run();
     allocator_counter_fail_none(counter);
     const size_t block_count = allocator_counter_blocks(counter);
-    if (status_of_one != 1 || status_of_all != 1 || block_count != 0) {
-      printf("  Allocation %zu fails: results %d and %d, and %zu blocks are left.\n", i, status_of_one, status_of_all, block_count);
-      is_right = 0;
-    }
+    const int is_reported = (status_of_one == 1 && status_of_all == 1 && block_count == 0);
+    snprintf(name, sizeof(name), "it reports that request %zu fails (%d and %d, %zu blocks left)", i, status_of_one, status_of_all, block_count);
+    failures += unit_test_report(job->name, is_reported, name);
   }
-  printf("[%s] %s: %zu calls for memory, expected %zu, and each failure is reported\n", (is_right == 1) ? "Passed" : "Failed", job->name, call_count, job->call_count);
-  return (is_right == 1) ? 0 : 1;
+  return failures;
 }
 
 /**
@@ -189,14 +195,16 @@ static struct dataset *encode_digits(const struct dataset *digits) {
  *   The counter behind the allocator. It has the blocks of the raw dataset now.
  *
  * @return int
- *   The number of failures: 0 or 1.
+ *   The number of failures.
  */
 static int check_encoding(const char *name, const struct dataset *raw_dataset, struct dataset *(*encode)(const struct dataset *), size_t expected_call_count, struct allocator_counter *counter) {
   const size_t earlier_block_count = allocator_counter_blocks(counter);
   const size_t earlier_call_count = allocator_counter_calls(counter);
   struct dataset *encoded_dataset = encode(raw_dataset);
   const size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
-  int is_right = (encoded_dataset != NULL && call_count == expected_call_count);
+  char check_name[NAME_SIZE];
+  snprintf(check_name, sizeof(check_name), "it asks for memory %zu times (%zu)", expected_call_count, call_count);
+  int failures = unit_test_report(name, encoded_dataset != NULL && call_count == expected_call_count, check_name);
   dataset_destroy(encoded_dataset);
   // An even round lets one allocation fail, and an odd one all that follow too.
   for (size_t i = 0; i < 2 * call_count; i++) {
@@ -210,14 +218,13 @@ static int check_encoding(const char *name, const struct dataset *raw_dataset, s
     const int reason = errno;
     allocator_counter_fail_none(counter);
     const size_t block_count = allocator_counter_blocks(counter);
-    if (encoded_dataset != NULL || reason != ENOMEM || block_count != earlier_block_count) {
-      printf("  Allocation %zu fails: the reason is %d, and %zu blocks are there instead of %zu.\n", i / 2 + 1, reason, block_count, earlier_block_count);
-      is_right = 0;
-    }
+    const int is_reported = (encoded_dataset == NULL && reason == ENOMEM && block_count == earlier_block_count);
+    const char *extent = (i % 2 == 0) ? "alone" : "and all after it";
+    snprintf(check_name, sizeof(check_name), "it reports that request %zu fails, %s (reason %d, %zu blocks instead of %zu)", i / 2 + 1, extent, reason, block_count, earlier_block_count);
+    failures += unit_test_report(name, is_reported, check_name);
     dataset_destroy(encoded_dataset);
   }
-  printf("[%s] %s(): %zu calls for memory, expected %zu, and each failure is reported\n", (is_right == 1) ? "Passed" : "Failed", name, call_count, expected_call_count);
-  return (is_right == 1) ? 0 : 1;
+  return failures;
 }
 
 /**
@@ -233,9 +240,9 @@ static int check_encoders(struct allocator_counter *counter) {
   struct dataset *numbers = create_numbers();
   struct dataset *texts = dataset_string_encode(numbers);
   struct dataset *digits = encode_texts(texts);
-  int failures = check_encoding("dataset_string_encode", numbers, dataset_string_encode, 16, counter);
-  failures += check_encoding("dataset_int_encode", texts, encode_texts, 18, counter);
-  failures += check_encoding("dataset_one_hot_encode", digits, encode_digits, 23, counter);
+  int failures = check_encoding("dataset_string_encode()", numbers, dataset_string_encode, 16, counter);
+  failures += check_encoding("dataset_int_encode()", texts, encode_texts, 18, counter);
+  failures += check_encoding("dataset_one_hot_encode()", digits, encode_digits, 23, counter);
   // A row of two empty collections.
   struct dataset *empty_row = create_numbers();
   if (empty_row != NULL) {
@@ -244,7 +251,7 @@ static int check_encoders(struct allocator_counter *counter) {
     empty_row->iterator->inputs = data_entries_create(0);
     empty_row->iterator->outputs = data_entries_create(0);
   }
-  failures += check_encoding("dataset_string_encode() of empty collections, dataset_encode", empty_row, dataset_string_encode, 4, counter);
+  failures += check_encoding("dataset_string_encode() of empty collections", empty_row, dataset_string_encode, 4, counter);
   dataset_destroy(empty_row);
   dataset_destroy(digits);
   dataset_destroy(texts);
@@ -272,8 +279,9 @@ static int check_negative_sizes(struct allocator_counter *counter) {
     struct data_entries *entries = data_entries_create(sizes[i]);
     const size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
     const int is_right = (entries == NULL && call_count == 0);
-    printf("[%s] data_entries_create(%d) is refused, with %zu calls for memory\n", (is_right == 1) ? "Passed" : "Failed", sizes[i], call_count);
-    failures += (is_right == 0);
+    char name[NAME_SIZE];
+    snprintf(name, sizeof(name), "%d is refused before the first call for memory (%zu)", sizes[i], call_count);
+    failures += unit_test_report("data_entries_create()", is_right, name);
     data_entries_destroy(entries);
   }
   return failures;
