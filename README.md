@@ -32,7 +32,7 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 |---|---|---|
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.0.0) or later | gives the memory, and lets your program replace where it comes from |
 | [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [4.0.1](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v4.0.1) or later | gives the vectors |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.1.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.1.0) or later | writes numbers as texts, and copies texts |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.1.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.1.1) or later | writes numbers as texts, and copies texts |
 
 ## Installation
 
