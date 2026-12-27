@@ -111,7 +111,7 @@ static struct data_entries** create_parts(int count) {
  */
 static void destroy_parts(struct data_entries **parts, int count) {
   for (int i = 0; i < count; i++) {
-    data_entries_internal_free(parts[i]);
+    data_internal_entries_free(parts[i]);
   }
   allocator_free(parts);
 }
@@ -170,7 +170,7 @@ static struct data_entries* encode_and_join(struct encoding *encoding, const str
   }
   int first = 0;
   for (int i = 0; i < raw_entries->size; i++) {
-    data_entries_internal_move(collection, first, parts[i]);
+    data_internal_entries_move(collection, first, parts[i]);
     first += parts[i]->size;
   }
   return collection;
@@ -223,7 +223,7 @@ static struct data_row* encode_row(struct encoding *encoding, const struct data_
     data_entries_destroy(inputs);
     return NULL;
   }
-  struct data_row *row = data_row_internal_create_with(inputs, outputs);
+  struct data_row *row = data_internal_row_create_with(inputs, outputs);
   if (row == NULL) {
     encoding->reason = ENOMEM;
   }

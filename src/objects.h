@@ -176,7 +176,7 @@ struct dataset {
  * @return struct data_entry*
  *   The entry. NULL when the value is NULL or the memory is missing.
  */
-struct data_entry* data_entry_internal_wrap(enum data_entry_kind kind, void *value, data_entry_destroy_value_function destroy_value);
+struct data_entry* data_internal_entry_wrap(enum data_entry_kind kind, void *value, data_entry_destroy_value_function destroy_value);
 
 /**
  * Destroy a collection for its owner, which data_entries_destroy() refuses.
@@ -184,7 +184,7 @@ struct data_entry* data_entry_internal_wrap(enum data_entry_kind kind, void *val
  * @param struct data_entries *entries
  *   The collection; NULL does nothing.
  */
-void data_entries_internal_free(struct data_entries *entries);
+void data_internal_entries_free(struct data_entries *entries);
 
 /**
  * Move every entry of a collection to another one. The places that they had are empty then.
@@ -196,7 +196,7 @@ void data_entries_internal_free(struct data_entries *entries);
  * @param struct data_entries *source
  *   The collection that has them.
  */
-void data_entries_internal_move(struct data_entries *target, int first, struct data_entries *source);
+void data_internal_entries_move(struct data_entries *target, int first, struct data_entries *source);
 
 /**
  * Create a row over two collections, and take them over.
@@ -209,7 +209,7 @@ void data_entries_internal_move(struct data_entries *target, int first, struct d
  * @return struct data_row*
  *   The row. NULL when a collection is NULL or the memory is missing; both are destroyed then.
  */
-struct data_row* data_row_internal_create_with(struct data_entries *inputs, struct data_entries *outputs);
+struct data_row* data_internal_row_create_with(struct data_entries *inputs, struct data_entries *outputs);
 
 /**
  * Take a row out of its dataset, and join the rows beside it.

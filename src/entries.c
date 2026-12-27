@@ -61,7 +61,7 @@ struct data_entries* data_entries_create(int size) {
 }
 
 /** {@inheritdoc} */
-void data_entries_internal_free(struct data_entries *entries) {
+void data_internal_entries_free(struct data_entries *entries) {
   if (entries == NULL) {
     return;
   }
@@ -77,7 +77,7 @@ void data_entries_destroy(struct data_entries *entries) {
   if (entries == NULL || entries->is_owned != 0) {
     return;
   }
-  data_entries_internal_free(entries);
+  data_internal_entries_free(entries);
 }
 
 /** {@inheritdoc} */
@@ -141,7 +141,7 @@ int data_entries_set(struct data_entries *entries, int index, struct data_entry 
 }
 
 /** {@inheritdoc} */
-void data_entries_internal_move(struct data_entries *target, int first, struct data_entries *source) {
+void data_internal_entries_move(struct data_entries *target, int first, struct data_entries *source) {
   for (int i = 0; i < source->size; i++) {
     fill_place(&target->entries[first + i], source->entries[i]);
     source->entries[i] = NULL;

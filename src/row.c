@@ -9,14 +9,14 @@
 #include "objects.h"
 
 /** {@inheritdoc} */
-struct data_row* data_row_internal_create_with(struct data_entries *inputs, struct data_entries *outputs) {
+struct data_row* data_internal_row_create_with(struct data_entries *inputs, struct data_entries *outputs) {
   struct data_row *row = NULL;
   if (inputs != NULL && outputs != NULL) {
     row = allocator_allocate(1, sizeof(*row));
   }
   if (row == NULL) {
-    data_entries_internal_free(inputs);
-    data_entries_internal_free(outputs);
+    data_internal_entries_free(inputs);
+    data_internal_entries_free(outputs);
     return NULL;
   }
   inputs->is_owned = 1;
@@ -29,7 +29,7 @@ struct data_row* data_row_internal_create_with(struct data_entries *inputs, stru
 struct data_row* data_row_create(int input_count, int output_count) {
   struct data_entries *inputs = data_entries_create(input_count);
   struct data_entries *outputs = data_entries_create(output_count);
-  return data_row_internal_create_with(inputs, outputs);
+  return data_internal_row_create_with(inputs, outputs);
 }
 
 /** {@inheritdoc} */
@@ -72,7 +72,7 @@ void data_row_destroy(struct data_row *row) {
   if (row->dataset != NULL) {
     dataset_internal_remove_row(row);
   }
-  data_entries_internal_free(row->inputs);
-  data_entries_internal_free(row->outputs);
+  data_internal_entries_free(row->inputs);
+  data_internal_entries_free(row->outputs);
   allocator_free(row);
 }
