@@ -1,7 +1,7 @@
 # The lines and branches that no test runs; c-library-ci's README explains the check.
 # <file> | <function> | <the line's text> | <the reason>
-src/encode.c | encode_text_as_indexes | if (length > (size_t)INT_MAX) { | only for a text of more than 2 GB
-src/encode.c | encode_text_as_indexes | return refuse_entry(ERANGE); | only for a text of more than 2 GB
+src/encoders.c | encode_text | if (length > (size_t)INT_MAX) { | only for a text of more than 2 GB
+src/encoders.c | encode_text | return refuse_entry(ERANGE); | only for a text of more than 2 GB
 src/encode.c | encode_parts | if (parts[i]->size > INT_MAX - total) { | only for more than 2 billion encoded entries, which need 16 GB
 src/encode.c | encode_parts | encoding->reason = ERANGE; | only for more than 2 billion encoded entries, which need 16 GB
 src/encode.c | encode_parts | return -1; | only for more than 2 billion encoded entries, which need 16 GB

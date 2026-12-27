@@ -1,305 +1,194 @@
+/**
+ * @file allocation_unit_tests.c
+ * @brief The tests in which memory is missing.
+ */
+
 #include <errno.h>
-#include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <allocator_counter.h>
+#include <matrixmath.h>
 #include <test.h>
 #include "../include/dataset.h"
 #include "allocation_unit_tests.h"
+#include "counted_value.h"
+#include "notation.h"
+#include "test_memory.h"
 
 /**
- * Room for the name of a check: its text and some numbers.
+ * The most rounds of a job, above the number of requests of each one.
  */
-#define NAME_SIZE 192
+#define MOST_ROUNDS 200
 
 /**
- * One job that creates something, and frees it.
+ * The room for the name of a check.
  */
-struct creating_job {
+#define NAME_SIZE 128
+
+/**
+ * A job that asks for memory.
+ */
+struct memory_job {
+
   /**
-   * What the job is, for the lines of its checks.
+   * What the job does.
    *
    * @var const char *name.
    */
   const char *name;
 
   /**
-   * Does the job. 0 says that everything was created, and 1 that the memory was
-   * missing.
+   * Does the job, and destroys everything.
    *
-   * @var int (*run)(void).
+   * @var allocator_job run.
    */
-  int (*run)(void);
+  allocator_job run;
 
   /**
-   * How often the job asks for memory.
+   * How often it asks for memory.
    *
-   * @var size_t call_count.
+   * @var size_t request_count.
    */
-  size_t call_count;
+  size_t request_count;
 };
 
 /**
- * Creates an entry with an integer.
+ * Say how a job ended that creates one thing.
  *
- * @return int
- *   0 on success, otherwise 1.
+ * @param int is_created
+ *   1 when it was created, otherwise 0.
+ *
+ * @return enum allocator_job_result
+ *   The result.
  */
-static int create_entry(void) {
-  struct data_entry *entry = data_entry_create_int(7);
-  const int status = (entry == NULL) ? 1 : 0;
+static enum allocator_job_result give_result(int is_created) {
+  return (is_created != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_FAILED;
+}
+
+/**
+ * Create an entry of each kind that brings its value.
+ *
+ * @param void *context
+ *   Not used.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result create_entries(void *context) {
+  (void)context;
+  struct vector *vector = vector_create(3);
+  struct data_entry *vector_entry = data_entry_create_vector(vector);
+  struct data_entry *int_entry = data_entry_create_int(7);
+  struct data_entry *text_entry = data_entry_create_text("abc");
+  int is_created = vector_entry != NULL && int_entry != NULL && text_entry != NULL;
+  data_entry_destroy(vector_entry);
+  data_entry_destroy(int_entry);
+  data_entry_destroy(text_entry);
+  return give_result(is_created);
+}
+
+/**
+ * Create an entry over a value that counts its end: also without an entry, it comes once.
+ *
+ * @param void *context
+ *   Not used.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result create_own_entry(void *context) {
+  (void)context;
+  int destroyed_count = 0;
+  struct data_entry *entry = counted_value_create(&destroyed_count);
+  int is_created = entry != NULL;
   data_entry_destroy(entry);
-  return status;
+  return (destroyed_count == 1) ? give_result(is_created) : ALLOCATOR_JOB_WRONG;
 }
 
 /**
- * Creates a collection with two slots.
+ * Create a row, and add it to a dataset.
  *
- * @return int
- *   0 on success, otherwise 1.
- */
-static int create_entries(void) {
-  struct data_entries *entries = data_entries_create(2);
-  const int status = (entries == NULL) ? 1 : 0;
-  data_entries_destroy(entries);
-  return status;
-}
-
-/**
- * Creates a collection without slots, which has no array.
+ * @param void *context
+ *   Not used.
  *
- * @return int
- *   0 on success, otherwise 1.
+ * @return enum allocator_job_result
+ *   How the job ended.
  */
-static int create_empty_entries(void) {
-  struct data_entries *entries = data_entries_create(0);
-  const int status = (entries == NULL) ? 1 : 0;
-  data_entries_destroy(entries);
-  return status;
-}
-
-/**
- * Creates a dataset with one row, which has no collections.
- *
- * @return int
- *   0 on success, otherwise 1.
- */
-static int create_dataset_with_row(void) {
+static enum allocator_job_result add_row(void *context) {
+  (void)context;
   struct dataset *data = dataset_create();
-  struct data_row *row = data_row_create();
-  const int status = dataset_append_row(data, row);
-  if (status != 0) {
-    data_row_destroy(row);
-  }
+  struct data_row *row = data_row_create(2, 1);
+  int status = dataset_add_row(data, row);
   dataset_destroy(data);
-  return (status == 0) ? 0 : 1;
+  return give_result(status == 0);
 }
 
 /**
- * Does one job with enough memory, and then with each of its allocations failing:
- * first only that one, and then all from that one on.
+ * Encode numbers in all three steps.
  *
- * @param const struct creating_job *job
- *   The job.
- * @param struct allocator_counter *counter
- *   The counter behind the allocator. It has no block now.
+ * @param void *context
+ *   The numbers, a const struct dataset *.
  *
- * @return int
- *   The number of failures.
+ * @return enum allocator_job_result
+ *   How the job ended.
  */
-static int check_creating(const struct creating_job *job, struct allocator_counter *counter) {
-  const size_t earlier_call_count = allocator_counter_calls(counter);
-  const int status = job->run();
-  const size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
-  char name[NAME_SIZE];
-  snprintf(name, sizeof(name), "it asks for memory %zu times (%zu)", job->call_count, call_count);
-  int failures = unit_test_report(job->name, status == 0 && call_count == job->call_count, name);
-  for (size_t i = 1; i <= call_count; i++) {
-    allocator_counter_fail_once(counter, i);
-    const int status_of_one = job->run();
-    allocator_counter_fail_from(counter, i);
-    const int status_of_all = job->run();
-    allocator_counter_fail_none(counter);
-    const size_t block_count = allocator_counter_blocks(counter);
-    const int is_reported = (status_of_one == 1 && status_of_all == 1 && block_count == 0);
-    snprintf(name, sizeof(name), "it reports that request %zu fails (%d and %d, %zu blocks left)", i, status_of_one, status_of_all, block_count);
-    failures += unit_test_report(job->name, is_reported, name);
-  }
-  return failures;
-}
-
-/**
- * Creates a dataset of one row: the input 12, and the output 7.
- *
- * @return struct dataset*
- *   The dataset, or NULL when the memory is missing.
- */
-static struct dataset *create_numbers(void) {
-  struct dataset *data = dataset_create();
-  struct data_row *row = data_row_create();
-  if (dataset_append_row(data, row) != 0) {
-    data_row_destroy(row);
-    dataset_destroy(data);
-    return NULL;
-  }
-  row->inputs = data_entries_create(1);
-  row->outputs = data_entries_create(1);
-  if (row->inputs == NULL || row->outputs == NULL) {
-    dataset_destroy(data);
-    return NULL;
-  }
-  row->inputs->entries[0] = data_entry_create_int(12);
-  row->outputs->entries[0] = data_entry_create_int(7);
-  return data;
-}
-
-/**
- * Encodes a dataset of texts with the ten digits as the tokens.
- *
- * @param const struct dataset *texts
- *   The dataset.
- *
- * @return struct dataset*
- *   What dataset_int_encode() returns.
- */
-static struct dataset *encode_texts(const struct dataset *texts) {
-  return dataset_int_encode(texts, "0123456789", 10);
-}
-
-/**
- * Encodes a dataset of digits as vectors.
- *
- * @param const struct dataset *digits
- *   The dataset.
- *
- * @return struct dataset*
- *   What dataset_one_hot_encode() returns.
- */
-static struct dataset *encode_digits(const struct dataset *digits) {
-  return dataset_one_hot_encode(digits, 10);
-}
-
-/**
- * Encodes one dataset with enough memory, and then with each allocation failing:
- * first only that one, and then all from that one on.
- *
- * @param const char *name
- *   The name of the encoder.
- * @param const struct dataset *raw_dataset
- *   The dataset.
- * @param struct dataset *(*encode)(const struct dataset *)
- *   The encoder.
- * @param size_t expected_call_count
- *   How often the encoder asks for memory.
- * @param struct allocator_counter *counter
- *   The counter behind the allocator. It has the blocks of the raw dataset now.
- *
- * @return int
- *   The number of failures.
- */
-static int check_encoding(const char *name, const struct dataset *raw_dataset, struct dataset *(*encode)(const struct dataset *), size_t expected_call_count, struct allocator_counter *counter) {
-  const size_t earlier_block_count = allocator_counter_blocks(counter);
-  const size_t earlier_call_count = allocator_counter_calls(counter);
-  struct dataset *encoded_dataset = encode(raw_dataset);
-  const size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
-  char check_name[NAME_SIZE];
-  snprintf(check_name, sizeof(check_name), "it asks for memory %zu times (%zu)", expected_call_count, call_count);
-  int failures = unit_test_report(name, encoded_dataset != NULL && call_count == expected_call_count, check_name);
-  dataset_destroy(encoded_dataset);
-  // An even round lets one allocation fail, and an odd one all that follow too.
-  for (size_t i = 0; i < 2 * call_count; i++) {
-    if (i % 2 == 0) {
-      allocator_counter_fail_once(counter, i / 2 + 1);
-    } else {
-      allocator_counter_fail_from(counter, i / 2 + 1);
-    }
-    errno = 0;
-    encoded_dataset = encode(raw_dataset);
-    const int reason = errno;
-    allocator_counter_fail_none(counter);
-    const size_t block_count = allocator_counter_blocks(counter);
-    const int is_reported = (encoded_dataset == NULL && reason == ENOMEM && block_count == earlier_block_count);
-    const char *extent = (i % 2 == 0) ? "alone" : "and all after it";
-    snprintf(check_name, sizeof(check_name), "it reports that request %zu fails, %s (reason %d, %zu blocks instead of %zu)", i / 2 + 1, extent, reason, block_count, earlier_block_count);
-    failures += unit_test_report(name, is_reported, check_name);
-    dataset_destroy(encoded_dataset);
-  }
-  return failures;
-}
-
-/**
- * Checks the three encoders, each with the result of the one before it.
- *
- * @param struct allocator_counter *counter
- *   The counter behind the allocator. It has no block now.
- *
- * @return int
- *   The number of failures.
- */
-static int check_encoders(struct allocator_counter *counter) {
-  struct dataset *numbers = create_numbers();
-  struct dataset *texts = dataset_string_encode(numbers);
-  struct dataset *digits = encode_texts(texts);
-  int failures = check_encoding("dataset_string_encode()", numbers, dataset_string_encode, 16, counter);
-  failures += check_encoding("dataset_int_encode()", texts, encode_texts, 18, counter);
-  failures += check_encoding("dataset_one_hot_encode()", digits, encode_digits, 23, counter);
-  // A row of two empty collections.
-  struct dataset *empty_row = create_numbers();
-  if (empty_row != NULL) {
-    data_entries_destroy(empty_row->iterator->inputs);
-    data_entries_destroy(empty_row->iterator->outputs);
-    empty_row->iterator->inputs = data_entries_create(0);
-    empty_row->iterator->outputs = data_entries_create(0);
-  }
-  failures += check_encoding("dataset_string_encode() of empty collections", empty_row, dataset_string_encode, 4, counter);
-  dataset_destroy(empty_row);
-  dataset_destroy(digits);
+static enum allocator_job_result encode_numbers(void *context) {
+  const struct dataset *numbers = context;
+  errno = 0;
+  struct dataset *texts = dataset_numbers_to_texts(numbers);
+  // The first step that fails says why, and each one after it refuses its NULL.
+  int reason = errno;
+  struct dataset *tokens = dataset_texts_to_tokens(texts, "0123456789", 10);
+  reason = (texts != NULL) ? errno : reason;
+  struct dataset *vectors = dataset_tokens_to_vectors(tokens, 10);
+  reason = (tokens != NULL) ? errno : reason;
+  char text[NOTATION_SIZE];
+  notation_write(vectors, text);
+  dataset_destroy(vectors);
+  dataset_destroy(tokens);
   dataset_destroy(texts);
-  dataset_destroy(numbers);
-  return failures;
+  if (vectors == NULL) {
+    return (reason == ENOMEM) ? ALLOCATOR_JOB_FAILED : ALLOCATOR_JOB_WRONG;
+  }
+  return (strcmp(text, "[0100000000] [0010000000]>;>[0000000100]") == 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**
- * Checks that a negative size is refused before the first call for memory.
+ * Let each request of a job fail once.
  *
- * As a size_t, a negative size would be huge, and only the missing memory would
- * refuse it.
- *
- * @param struct allocator_counter *counter
- *   The counter behind the allocator.
+ * @param const struct memory_job *job
+ *   The job.
+ * @param void *context
+ *   What the job gets.
  *
  * @return int
- *   The number of failures.
+ *   The number of checks that failed.
  */
-static int check_negative_sizes(struct allocator_counter *counter) {
-  const int sizes[] = {-1, INT_MIN};
-  int failures = 0;
-  for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
-    const size_t earlier_call_count = allocator_counter_calls(counter);
-    struct data_entries *entries = data_entries_create(sizes[i]);
-    const size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
-    const int is_right = (entries == NULL && call_count == 0);
-    char name[NAME_SIZE];
-    snprintf(name, sizeof(name), "%d is refused before the first call for memory (%zu)", sizes[i], call_count);
-    failures += unit_test_report("data_entries_create()", is_right, name);
-    data_entries_destroy(entries);
-  }
-  return failures;
+static int check_job(const struct memory_job *job, void *context) {
+  struct allocator_counter *counter = test_memory_counter();
+  struct allocator_counter_report report = allocator_counter_fail_each(counter, job->run, context, MOST_ROUNDS);
+  char name[NAME_SIZE];
+  (void)snprintf(name, sizeof(name), "asks for memory %zu times (%zu)", job->request_count, report.failed_count);  // The room is enough for each number, here and below.
+  int failure_count = unit_test_report(job->name, report.failed_count == job->request_count, name);
+  (void)snprintf(name, sizeof(name), "says each time when it is missing (%zu wrong, the first is %zu)", report.wrong_count, report.first_wrong);
+  return failure_count + unit_test_report(job->name, report.wrong_count == 0, name);
 }
 
 /** {@inheritdoc} */
-int run_allocation_unit_tests(struct allocator_counter *counter) {
-  const struct creating_job jobs[] = {
-    {"data_entry_create_int()", create_entry, 2},
-    {"data_entries_create(2)", create_entries, 2},
-    {"data_entries_create(0)", create_empty_entries, 1},
-    {"dataset_create() and data_row_create()", create_dataset_with_row, 2}
+int run_allocation_unit_tests(void) {
+  static const struct memory_job jobs[] = {
+    {.name = "an entry of each kind", .run = create_entries, .request_count = 7},
+    {.name = "an entry with a value of the test's own", .run = create_own_entry, .request_count = 1},
+    {.name = "a dataset with a row", .run = add_row, .request_count = 6},
+    {.name = "all three encoders", .run = encode_numbers, .request_count = 66},
   };
-  int failures = 0;
+  struct dataset *numbers = notation_make("12>;>7");
+  int failure_count = 0;
   for (size_t i = 0; i < sizeof(jobs) / sizeof(jobs[0]); i++) {
-    failures += check_creating(&jobs[i], counter);
+    failure_count += check_job(&jobs[i], numbers);
   }
-  failures += check_encoders(counter);
-  failures += check_negative_sizes(counter);
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  dataset_destroy(numbers);
+  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -1,6 +1,6 @@
 /**
  * @file entries.c
- * @brief One value of a dataset, and a collection of them.
+ * @brief A collection of entries.
  */
 
 #include <limits.h>
@@ -8,8 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <allocator.h>
-#include <matrixmath.h>
-#include "../include/dataset.h"
+#include "objects.h"
 
 /**
  * What the library assumes about the machine. A compiler that has it otherwise
@@ -17,98 +16,16 @@
  */
 _Static_assert(INT_MAX <= SIZE_MAX, "libdataset needs a size_t that holds every int: the size of a collection becomes a number of blocks");
 
-/** {@inheritdoc} */
-struct data_entry *data_entry_create(void *value) {
-  struct data_entry *entry = allocator_allocate(1, sizeof(*entry));
-  if (entry == NULL) {
-    return NULL;
-  }
-  entry->data = value;
-  entry->destroy_value = NULL;
-  return entry;
-}
-
-/** {@inheritdoc} */
-struct data_entry *data_entry_create_int(int value) {
-  int *number = allocator_allocate(1, sizeof(*number));
-  if (number == NULL) {
-    return NULL;
-  }
-  *number = value;
-  struct data_entry *entry = data_entry_create(number);
-  if (entry == NULL) {
-    allocator_free(number);
-  }
-  return entry;
-}
-
 /**
- * Free the value of an entry: with the entry's own function, or as a plain block when it has
- * none.
- *
- * @param struct data_entry *entry
- *   The entry; it may have no value.
- */
-static void destroy_value_of(struct data_entry *entry) {
-  if (entry->data == NULL) {
-    return;
-  }
-  if (entry->destroy_value == NULL) {
-    allocator_free(entry->data);
-    return;
-  }
-  entry->destroy_value(entry->data);
-}
-
-/** {@inheritdoc} */
-void data_entry_destroy(struct data_entry *entry) {
-  if (entry == NULL) {
-    return;
-  }
-  destroy_value_of(entry);
-  allocator_free(entry);
-}
-
-/** {@inheritdoc} */
-int data_entry_print_int(const struct data_entry *entry) {
-  if (entry == NULL || entry->data == NULL) {
-    return 1;
-  }
-  const int *number = entry->data;
-  printf("%d", *number);
-  return 0;
-}
-
-/** {@inheritdoc} */
-int data_entry_print_string(const struct data_entry *entry) {
-  if (entry == NULL || entry->data == NULL) {
-    return 1;
-  }
-  const char *text = entry->data;
-  printf("'%s'", text);
-  return 0;
-}
-
-/** {@inheritdoc} */
-int data_entry_print_vector(const struct data_entry *entry) {
-  if (entry == NULL || entry->data == NULL) {
-    return 1;
-  }
-  const struct vector *vector = entry->data;
-  vector_print(vector);
-  return 0;
-}
-
-/**
- * Create the array of a collection, with every entry missing.
+ * Create the places of a collection, all of them empty.
  *
  * @param int size
- *   The number of entries, at least 1.
+ *   The number of places, at least 1.
  *
  * @return struct data_entry**
- *   The array, or NULL without memory.
+ *   The places, or NULL without memory.
  */
-static struct data_entry **create_empty_places(int size) {
+static struct data_entry **create_places(int size) {
   struct data_entry **places = allocator_allocate((size_t)size, sizeof(*places));
   if (places == NULL) {
     return NULL;
@@ -125,26 +42,25 @@ struct data_entries *data_entries_create(int size) {
   if (size < 0) {
     return NULL;
   }
-  struct data_entries *collection = allocator_allocate(1, sizeof(*collection));
-  if (collection == NULL) {
+  struct data_entries *entries = allocator_allocate(1, sizeof(*entries));
+  if (entries == NULL) {
     return NULL;
   }
-  collection->size = size;
-  collection->entries = NULL;
+  *entries = (struct data_entries){.size = size, .entries = NULL, .is_owned = 0};
   // liballocator refuses 0 blocks, and that would look like missing memory.
   if (size == 0) {
-    return collection;
+    return entries;
   }
-  collection->entries = create_empty_places(size);
-  if (collection->entries == NULL) {
-    allocator_free(collection);
+  entries->entries = create_places(size);
+  if (entries->entries == NULL) {
+    allocator_free(entries);
     return NULL;
   }
-  return collection;
+  return entries;
 }
 
 /** {@inheritdoc} */
-void data_entries_destroy(struct data_entries *entries) {
+void data_entries_free(struct data_entries *entries) {
   if (entries == NULL) {
     return;
   }
@@ -156,7 +72,83 @@ void data_entries_destroy(struct data_entries *entries) {
 }
 
 /** {@inheritdoc} */
-int data_entries_print(const struct data_entries *entries, int (*print_entry)(const struct data_entry *)) {
+void data_entries_destroy(struct data_entries *entries) {
+  if (entries == NULL || entries->is_owned != 0) {
+    return;
+  }
+  data_entries_free(entries);
+}
+
+/** {@inheritdoc} */
+int data_entries_size(const struct data_entries *entries) {
+  if (entries == NULL) {
+    return 0;
+  }
+  return entries->size;
+}
+
+/**
+ * Tell whether a collection has a place.
+ *
+ * @param const struct data_entries *entries
+ *   The collection, or NULL, which has none.
+ * @param int index
+ *   The place.
+ *
+ * @return int
+ *   1 when it has, otherwise 0.
+ */
+static int has_place(const struct data_entries *entries, int index) {
+  return entries != NULL && index >= 0 && index < entries->size;
+}
+
+/** {@inheritdoc} */
+const struct data_entry *data_entries_get(const struct data_entries *entries, int index) {
+  if (!has_place(entries, index)) {
+    return NULL;
+  }
+  return entries->entries[index];
+}
+
+/**
+ * Put an entry at an empty place.
+ *
+ * @param struct data_entry **place
+ *   The place.
+ * @param struct data_entry *entry
+ *   The entry, or NULL, which leaves the place empty.
+ */
+static void fill_place(struct data_entry **place, struct data_entry *entry) {
+  *place = entry;
+  if (entry != NULL) {
+    entry->place = place;
+  }
+}
+
+/** {@inheritdoc} */
+int data_entries_set(struct data_entries *entries, int index, struct data_entry *entry) {
+  if (entry == NULL || entry->place != NULL) {
+    return 1;
+  }
+  if (!has_place(entries, index)) {
+    data_entry_destroy(entry);
+    return 1;
+  }
+  data_entry_destroy(entries->entries[index]);
+  fill_place(&entries->entries[index], entry);
+  return 0;
+}
+
+/** {@inheritdoc} */
+void data_entries_move(struct data_entries *target, int first, struct data_entries *source) {
+  for (int i = 0; i < source->size; i++) {
+    fill_place(&target->entries[first + i], source->entries[i]);
+    source->entries[i] = NULL;
+  }
+}
+
+/** {@inheritdoc} */
+int data_entries_print(const struct data_entries *entries, int (*print_entry)(const struct data_entry *entry)) {
   if (entries == NULL || print_entry == NULL) {
     return 1;
   }
@@ -168,7 +160,6 @@ int data_entries_print(const struct data_entries *entries, int (*print_entry)(co
     }
     printf("%s", separator);
     separator = ", ";
-    // The place of an entry that can't be printed stays empty, and the status tells it.
     if (print_entry(entries->entries[i]) != 0) {
       status = 1;
     }
