@@ -1,6 +1,7 @@
 /**
  * @file entry.c
- * @brief One value of a dataset.
+ * @brief An entry: one value with its kind, how it is created, read, printed and destroyed. A
+ *   program calls it for the values of its rows, and encoders.c for those of a new dataset.
  */
 
 #include <stddef.h>
@@ -11,7 +12,7 @@
 #include "objects.h"
 
 /** {@inheritdoc} */
-struct data_entry *data_entry_wrap(enum data_entry_kind kind, void *value, void (*destroy_value)(void *value)) {
+struct data_entry *data_entry_internal_wrap(enum data_entry_kind kind, void *value, data_entry_destroy_value_function destroy_value) {
   if (value == NULL) {
     return NULL;
   }
@@ -34,13 +35,13 @@ struct data_entry *data_entry_create_int(int value) {
     return NULL;
   }
   *number = value;
-  return data_entry_wrap(DATA_ENTRY_INT, number, allocator_free);
+  return data_entry_internal_wrap(DATA_ENTRY_INT, number, allocator_free);
 }
 
 /** {@inheritdoc} */
 struct data_entry *data_entry_create_text(const char *text) {
   char *copy = st_copy_string(text);
-  return data_entry_wrap(DATA_ENTRY_TEXT, copy, allocator_free);
+  return data_entry_internal_wrap(DATA_ENTRY_TEXT, copy, allocator_free);
 }
 
 /**
@@ -63,15 +64,15 @@ struct data_entry *data_entry_create_vector(struct vector *vector) {
     vector_destroy(vector);
     return NULL;
   }
-  return data_entry_wrap(DATA_ENTRY_VECTOR, vector, destroy_vector_value);
+  return data_entry_internal_wrap(DATA_ENTRY_VECTOR, vector, destroy_vector_value);
 }
 
 /** {@inheritdoc} */
-struct data_entry *data_entry_create(void *value, void (*destroy_value)(void *value)) {
+struct data_entry *data_entry_create(void *value, data_entry_destroy_value_function destroy_value) {
   if (destroy_value == NULL) {
-    return data_entry_wrap(DATA_ENTRY_OWN, value, allocator_free);
+    return data_entry_internal_wrap(DATA_ENTRY_OWN, value, allocator_free);
   }
-  return data_entry_wrap(DATA_ENTRY_OWN, value, destroy_value);
+  return data_entry_internal_wrap(DATA_ENTRY_OWN, value, destroy_value);
 }
 
 /** {@inheritdoc} */

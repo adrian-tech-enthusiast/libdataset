@@ -1,6 +1,7 @@
 /**
  * @file entries.c
- * @brief A collection of entries.
+ * @brief A collection: a number of places, how an entry gets into one, and how all are printed. A
+ *   row has two of them, and each encoder answers with one.
  */
 
 #include <limits.h>
@@ -60,7 +61,7 @@ struct data_entries *data_entries_create(int size) {
 }
 
 /** {@inheritdoc} */
-void data_entries_free(struct data_entries *entries) {
+void data_entries_internal_free(struct data_entries *entries) {
   if (entries == NULL) {
     return;
   }
@@ -76,7 +77,7 @@ void data_entries_destroy(struct data_entries *entries) {
   if (entries == NULL || entries->is_owned != 0) {
     return;
   }
-  data_entries_free(entries);
+  data_entries_internal_free(entries);
 }
 
 /** {@inheritdoc} */
@@ -140,7 +141,7 @@ int data_entries_set(struct data_entries *entries, int index, struct data_entry 
 }
 
 /** {@inheritdoc} */
-void data_entries_move(struct data_entries *target, int first, struct data_entries *source) {
+void data_entries_internal_move(struct data_entries *target, int first, struct data_entries *source) {
   for (int i = 0; i < source->size; i++) {
     fill_place(&target->entries[first + i], source->entries[i]);
     source->entries[i] = NULL;
@@ -148,7 +149,7 @@ void data_entries_move(struct data_entries *target, int first, struct data_entri
 }
 
 /** {@inheritdoc} */
-int data_entries_print(const struct data_entries *entries, int (*print_entry)(const struct data_entry *entry)) {
+int data_entries_print(const struct data_entries *entries, data_entry_print_function print_entry) {
   if (entries == NULL || print_entry == NULL) {
     return 1;
   }

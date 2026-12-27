@@ -114,7 +114,7 @@ static struct data_entries *refuse(const struct data_entry *entry, void *context
  *
  * @param const char *name
  *   Which check it is.
- * @param struct data_entries *(*encode_entry)(const struct data_entry *entry, void *context)
+ * @param data_entry_encode_function encode_entry
  *   The encoder, or NULL.
  * @param void *context
  *   What it gets.
@@ -124,7 +124,7 @@ static struct data_entries *refuse(const struct data_entry *entry, void *context
  * @return int
  *   The number of checks that failed: 0 or 1.
  */
-static int check_failure(const char *name, struct data_entries *(*encode_entry)(const struct data_entry *entry, void *context), void *context, int expected_reason) {
+static int check_failure(const char *name, data_entry_encode_function encode_entry, void *context, int expected_reason) {
   struct dataset *raw = notation_make("1>2;3>4");
   // An older reason, which has to go.
   errno = EXDEV;
