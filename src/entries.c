@@ -26,7 +26,7 @@ _Static_assert(INT_MAX <= SIZE_MAX, "libdataset needs a size_t that holds every 
  * @return struct data_entry**
  *   The places, or NULL without memory.
  */
-static struct data_entry **create_places(int size) {
+static struct data_entry** create_places(int size) {
   struct data_entry **places = allocator_allocate((size_t)size, sizeof(*places));
   if (places == NULL) {
     return NULL;
@@ -38,7 +38,7 @@ static struct data_entry **create_places(int size) {
 }
 
 /** {@inheritdoc} */
-struct data_entries *data_entries_create(int size) {
+struct data_entries* data_entries_create(int size) {
   // As a size_t, a negative size would be huge, and only luck would let the allocation fail.
   if (size < 0) {
     return NULL;
@@ -61,7 +61,7 @@ struct data_entries *data_entries_create(int size) {
 }
 
 /** {@inheritdoc} */
-void data_entries_internal_free(struct data_entries *entries) {
+void data_internal_entries_free(struct data_entries *entries) {
   if (entries == NULL) {
     return;
   }
@@ -77,7 +77,7 @@ void data_entries_destroy(struct data_entries *entries) {
   if (entries == NULL || entries->is_owned != 0) {
     return;
   }
-  data_entries_internal_free(entries);
+  data_internal_entries_free(entries);
 }
 
 /** {@inheritdoc} */
@@ -104,7 +104,7 @@ static int has_place(const struct data_entries *entries, int index) {
 }
 
 /** {@inheritdoc} */
-const struct data_entry *data_entries_get(const struct data_entries *entries, int index) {
+const struct data_entry* data_entries_get(const struct data_entries *entries, int index) {
   if (!has_place(entries, index)) {
     return NULL;
   }
@@ -141,7 +141,7 @@ int data_entries_set(struct data_entries *entries, int index, struct data_entry 
 }
 
 /** {@inheritdoc} */
-void data_entries_internal_move(struct data_entries *target, int first, struct data_entries *source) {
+void data_internal_entries_move(struct data_entries *target, int first, struct data_entries *source) {
   for (int i = 0; i < source->size; i++) {
     fill_place(&target->entries[first + i], source->entries[i]);
     source->entries[i] = NULL;

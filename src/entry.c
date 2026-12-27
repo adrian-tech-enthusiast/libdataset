@@ -12,7 +12,7 @@
 #include "objects.h"
 
 /** {@inheritdoc} */
-struct data_entry *data_entry_internal_wrap(enum data_entry_kind kind, void *value, data_entry_destroy_value_function destroy_value) {
+struct data_entry* data_internal_entry_wrap(enum data_entry_kind kind, void *value, data_entry_destroy_value_function destroy_value) {
   if (value == NULL) {
     return NULL;
   }
@@ -29,19 +29,19 @@ struct data_entry *data_entry_internal_wrap(enum data_entry_kind kind, void *val
 }
 
 /** {@inheritdoc} */
-struct data_entry *data_entry_create_int(int value) {
+struct data_entry* data_entry_create_int(int value) {
   int *number = allocator_allocate(1, sizeof(*number));
   if (number == NULL) {
     return NULL;
   }
   *number = value;
-  return data_entry_internal_wrap(DATA_ENTRY_INT, number, allocator_free);
+  return data_internal_entry_wrap(DATA_ENTRY_INT, number, allocator_free);
 }
 
 /** {@inheritdoc} */
-struct data_entry *data_entry_create_text(const char *text) {
+struct data_entry* data_entry_create_text(const char *text) {
   char *copy = st_copy_string(text);
-  return data_entry_internal_wrap(DATA_ENTRY_TEXT, copy, allocator_free);
+  return data_internal_entry_wrap(DATA_ENTRY_TEXT, copy, allocator_free);
 }
 
 /**
@@ -56,7 +56,7 @@ static void destroy_vector_value(void *value) {
 }
 
 /** {@inheritdoc} */
-struct data_entry *data_entry_create_vector(struct vector *vector) {
+struct data_entry* data_entry_create_vector(struct vector *vector) {
   if (vector == NULL) {
     return NULL;
   }
@@ -64,15 +64,15 @@ struct data_entry *data_entry_create_vector(struct vector *vector) {
     vector_destroy(vector);
     return NULL;
   }
-  return data_entry_internal_wrap(DATA_ENTRY_VECTOR, vector, destroy_vector_value);
+  return data_internal_entry_wrap(DATA_ENTRY_VECTOR, vector, destroy_vector_value);
 }
 
 /** {@inheritdoc} */
-struct data_entry *data_entry_create(void *value, data_entry_destroy_value_function destroy_value) {
+struct data_entry* data_entry_create(void *value, data_entry_destroy_value_function destroy_value) {
   if (destroy_value == NULL) {
-    return data_entry_internal_wrap(DATA_ENTRY_OWN, value, allocator_free);
+    return data_internal_entry_wrap(DATA_ENTRY_OWN, value, allocator_free);
   }
-  return data_entry_internal_wrap(DATA_ENTRY_OWN, value, destroy_value);
+  return data_internal_entry_wrap(DATA_ENTRY_OWN, value, destroy_value);
 }
 
 /** {@inheritdoc} */
@@ -98,7 +98,7 @@ void data_entry_destroy(struct data_entry *entry) {
  * @return void*
  *   The value. NULL when the entry is NULL or holds something else.
  */
-static void *find_value(const struct data_entry *entry, enum data_entry_kind kind) {
+static void* find_value(const struct data_entry *entry, enum data_entry_kind kind) {
   if (entry == NULL || entry->kind != kind) {
     return NULL;
   }
@@ -106,22 +106,22 @@ static void *find_value(const struct data_entry *entry, enum data_entry_kind kin
 }
 
 /** {@inheritdoc} */
-const int *data_entry_int(const struct data_entry *entry) {
+const int* data_entry_int(const struct data_entry *entry) {
   return find_value(entry, DATA_ENTRY_INT);
 }
 
 /** {@inheritdoc} */
-const char *data_entry_text(const struct data_entry *entry) {
+const char* data_entry_text(const struct data_entry *entry) {
   return find_value(entry, DATA_ENTRY_TEXT);
 }
 
 /** {@inheritdoc} */
-const struct vector *data_entry_vector(const struct data_entry *entry) {
+const struct vector* data_entry_vector(const struct data_entry *entry) {
   return find_value(entry, DATA_ENTRY_VECTOR);
 }
 
 /** {@inheritdoc} */
-void *data_entry_value(const struct data_entry *entry) {
+void* data_entry_value(const struct data_entry *entry) {
   return find_value(entry, DATA_ENTRY_OWN);
 }
 

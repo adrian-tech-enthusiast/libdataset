@@ -42,7 +42,7 @@ struct alphabet {
  * @return struct data_entries*
  *   NULL, for the encoder to return.
  */
-static struct data_entries *refuse_entry(int reason) {
+static struct data_entries* refuse_entry(int reason) {
   errno = reason;
   return NULL;
 }
@@ -53,7 +53,7 @@ static struct data_entries *refuse_entry(int reason) {
  * @return struct dataset*
  *   NULL, with EINVAL in errno.
  */
-static struct dataset *refuse_arguments(void) {
+static struct dataset* refuse_arguments(void) {
   errno = EINVAL;
   return NULL;
 }
@@ -67,7 +67,7 @@ static struct dataset *refuse_arguments(void) {
  * @return struct data_entries*
  *   The collection, or NULL with ENOMEM in errno.
  */
-static struct data_entries *wrap_entry(struct data_entry *entry) {
+static struct data_entries* wrap_entry(struct data_entry *entry) {
   struct data_entries *collection = data_entries_create(1);
   if (data_entries_set(collection, 0, entry) != 0) {
     data_entries_destroy(collection);
@@ -87,19 +87,19 @@ static struct data_entries *wrap_entry(struct data_entry *entry) {
  * @return struct data_entries*
  *   One entry with the text, or NULL with the reason in errno.
  */
-static struct data_entries *encode_number(const struct data_entry *entry, void *context) {
+static struct data_entries* encode_number(const struct data_entry *entry, void *context) {
   (void)context;
   const int *number = data_entry_int(entry);
   if (number == NULL) {
     return refuse_entry(EINVAL);
   }
   char *digits = st_itos(*number);
-  struct data_entry *text = data_entry_internal_wrap(DATA_ENTRY_TEXT, digits, allocator_free);
+  struct data_entry *text = data_internal_entry_wrap(DATA_ENTRY_TEXT, digits, allocator_free);
   return wrap_entry(text);
 }
 
 /** {@inheritdoc} */
-struct dataset *dataset_numbers_to_texts(const struct dataset *numbers) {
+struct dataset* dataset_numbers_to_texts(const struct dataset *numbers) {
   return dataset_encode(numbers, encode_number, NULL);
 }
 
@@ -115,7 +115,7 @@ struct dataset *dataset_numbers_to_texts(const struct dataset *numbers) {
  *   The entry. NULL with the reason in errno: EINVAL when the character isn't in the alphabet,
  *   and ENOMEM without memory.
  */
-static struct data_entry *create_token(const struct alphabet *alphabet, char character) {
+static struct data_entry* create_token(const struct alphabet *alphabet, char character) {
   const char *place = memchr(alphabet->characters, character, alphabet->size);
   if (place == NULL) {
     errno = EINVAL;
@@ -162,7 +162,7 @@ static int fill_with_tokens(struct data_entries *tokens, const char *text, const
  * @return struct data_entries*
  *   One entry for each character, or NULL with the reason in errno.
  */
-static struct data_entries *encode_text(const struct data_entry *entry, void *context) {
+static struct data_entries* encode_text(const struct data_entry *entry, void *context) {
   const char *text = data_entry_text(entry);
   if (text == NULL) {
     return refuse_entry(EINVAL);
@@ -184,7 +184,7 @@ static struct data_entries *encode_text(const struct data_entry *entry, void *co
 }
 
 /** {@inheritdoc} */
-struct dataset *dataset_texts_to_tokens(const struct dataset *texts, const char *alphabet, int alphabet_size) {
+struct dataset* dataset_texts_to_tokens(const struct dataset *texts, const char *alphabet, int alphabet_size) {
   if (alphabet == NULL || alphabet_size < 1) {
     return refuse_arguments();
   }
@@ -207,7 +207,7 @@ struct dataset *dataset_texts_to_tokens(const struct dataset *texts, const char 
  * @return struct data_entry*
  *   The entry, or NULL without memory.
  */
-static struct data_entry *create_one_hot(int token, int size) {
+static struct data_entry* create_one_hot(int token, int size) {
   struct vector *vector = vector_create(size);
   if (vector == NULL) {
     return NULL;
@@ -227,7 +227,7 @@ static struct data_entry *create_one_hot(int token, int size) {
  * @return struct data_entries*
  *   One entry with the vector, or NULL with the reason in errno.
  */
-static struct data_entries *encode_token(const struct data_entry *entry, void *context) {
+static struct data_entries* encode_token(const struct data_entry *entry, void *context) {
   const int *alphabet_size = context;
   const int *token = data_entry_int(entry);
   if (token == NULL || *token < 0 || *token >= *alphabet_size) {
@@ -238,7 +238,7 @@ static struct data_entries *encode_token(const struct data_entry *entry, void *c
 }
 
 /** {@inheritdoc} */
-struct dataset *dataset_tokens_to_vectors(const struct dataset *tokens, int alphabet_size) {
+struct dataset* dataset_tokens_to_vectors(const struct dataset *tokens, int alphabet_size) {
   if (alphabet_size < 1) {
     return refuse_arguments();
   }

@@ -11,7 +11,7 @@
 #include "objects.h"
 
 /** {@inheritdoc} */
-struct dataset *dataset_create(void) {
+struct dataset* dataset_create(void) {
   struct dataset *data = allocator_allocate(1, sizeof(*data));
   if (data == NULL) {
     return NULL;
@@ -78,7 +78,7 @@ int dataset_size(const struct dataset *data) {
 }
 
 /** {@inheritdoc} */
-struct data_row *dataset_first_row(const struct dataset *data) {
+struct data_row* dataset_first_row(const struct dataset *data) {
   if (data == NULL) {
     return NULL;
   }
@@ -86,7 +86,7 @@ struct data_row *dataset_first_row(const struct dataset *data) {
 }
 
 /** {@inheritdoc} */
-struct data_row *dataset_last_row(const struct dataset *data) {
+struct data_row* dataset_last_row(const struct dataset *data) {
   if (data == NULL) {
     return NULL;
   }

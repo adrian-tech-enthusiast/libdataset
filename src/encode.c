@@ -49,7 +49,7 @@ struct encoding {
  * @return struct data_entries*
  *   NULL, for the caller to return.
  */
-static struct data_entries *stop_encoding(struct encoding *encoding, int reason) {
+static struct data_entries* stop_encoding(struct encoding *encoding, int reason) {
   encoding->reason = reason;
   return NULL;
 }
@@ -65,7 +65,7 @@ static struct data_entries *stop_encoding(struct encoding *encoding, int reason)
  * @return struct data_entries*
  *   The new collection, or NULL.
  */
-static struct data_entries *encode_one(struct encoding *encoding, const struct data_entry *raw_entry) {
+static struct data_entries* encode_one(struct encoding *encoding, const struct data_entry *raw_entry) {
   // An older reason would pass for that of the function.
   errno = 0;
   struct data_entries *part = encoding->encode_entry(raw_entry, encoding->context);
@@ -90,7 +90,7 @@ static struct data_entries *encode_one(struct encoding *encoding, const struct d
  * @return struct data_entries**
  *   The array, or NULL without memory.
  */
-static struct data_entries **create_parts(int count) {
+static struct data_entries** create_parts(int count) {
   struct data_entries **parts = allocator_allocate((size_t)count, sizeof(*parts));
   if (parts == NULL) {
     return NULL;
@@ -111,7 +111,7 @@ static struct data_entries **create_parts(int count) {
  */
 static void destroy_parts(struct data_entries **parts, int count) {
   for (int i = 0; i < count; i++) {
-    data_entries_internal_free(parts[i]);
+    data_internal_entries_free(parts[i]);
   }
   allocator_free(parts);
 }
@@ -159,7 +159,7 @@ static int encode_parts(struct encoding *encoding, const struct data_entries *ra
  * @return struct data_entries*
  *   The encoded entries, or NULL.
  */
-static struct data_entries *encode_and_join(struct encoding *encoding, const struct data_entries *raw_entries, struct data_entries **parts) {
+static struct data_entries* encode_and_join(struct encoding *encoding, const struct data_entries *raw_entries, struct data_entries **parts) {
   int total = encode_parts(encoding, raw_entries, parts);
   if (total < 0) {
     return NULL;
@@ -170,7 +170,7 @@ static struct data_entries *encode_and_join(struct encoding *encoding, const str
   }
   int first = 0;
   for (int i = 0; i < raw_entries->size; i++) {
-    data_entries_internal_move(collection, first, parts[i]);
+    data_internal_entries_move(collection, first, parts[i]);
     first += parts[i]->size;
   }
   return collection;
@@ -187,7 +187,7 @@ static struct data_entries *encode_and_join(struct encoding *encoding, const str
  * @return struct data_entries*
  *   The encoded collection, or NULL.
  */
-static struct data_entries *encode_collection(struct encoding *encoding, const struct data_entries *raw_entries) {
+static struct data_entries* encode_collection(struct encoding *encoding, const struct data_entries *raw_entries) {
   // liballocator refuses 0 blocks, so an empty collection has no parts.
   if (raw_entries->size == 0) {
     struct data_entries *empty = data_entries_create(0);
@@ -213,7 +213,7 @@ static struct data_entries *encode_collection(struct encoding *encoding, const s
  * @return struct data_row*
  *   A new row with the encoded inputs and outputs, or NULL.
  */
-static struct data_row *encode_row(struct encoding *encoding, const struct data_row *raw_row) {
+static struct data_row* encode_row(struct encoding *encoding, const struct data_row *raw_row) {
   struct data_entries *inputs = encode_collection(encoding, raw_row->inputs);
   if (inputs == NULL) {
     return NULL;
@@ -223,7 +223,7 @@ static struct data_row *encode_row(struct encoding *encoding, const struct data_
     data_entries_destroy(inputs);
     return NULL;
   }
-  struct data_row *row = data_row_internal_create_with(inputs, outputs);
+  struct data_row *row = data_internal_row_create_with(inputs, outputs);
   if (row == NULL) {
     encoding->reason = ENOMEM;
   }
@@ -256,7 +256,7 @@ static int encode_rows(struct encoding *encoding, const struct dataset *raw_data
 }
 
 /** {@inheritdoc} */
-struct dataset *dataset_encode(const struct dataset *raw_dataset, data_entry_encode_function encode_entry, void *context) {
+struct dataset* dataset_encode(const struct dataset *raw_dataset, data_entry_encode_function encode_entry, void *context) {
   if (raw_dataset == NULL || encode_entry == NULL) {
     errno = EINVAL;
     return NULL;

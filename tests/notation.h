@@ -29,7 +29,7 @@
  * @return struct dataset*
  *   The dataset, which the caller destroys; NULL without memory.
  */
-struct dataset *notation_make(const char *notation);
+struct dataset* notation_make(const char *notation);
 
 /**
  * Write a dataset as a text. It is "no dataset" for NULL, and ends with "(broken)" when the number

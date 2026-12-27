@@ -62,7 +62,7 @@ struct dataset;
  * @return struct data_entry*
  *   The entry, or NULL without memory.
  */
-struct data_entry *data_entry_create_int(int value);
+struct data_entry* data_entry_create_int(int value);
 
 /**
  * Create an entry with a copy of a text.
@@ -73,7 +73,7 @@ struct data_entry *data_entry_create_int(int value);
  * @return struct data_entry*
  *   The entry. NULL when the text is NULL or the memory is missing.
  */
-struct data_entry *data_entry_create_text(const char *text);
+struct data_entry* data_entry_create_text(const char *text);
 
 /**
  * Create an entry that takes a vector over.
@@ -85,7 +85,7 @@ struct data_entry *data_entry_create_text(const char *text);
  * @return struct data_entry*
  *   The entry. NULL when the vector is NULL or has no values, or the memory is missing.
  */
-struct data_entry *data_entry_create_vector(struct vector *vector);
+struct data_entry* data_entry_create_vector(struct vector *vector);
 
 /**
  * A function that destroys a value of the program's own, for data_entry_create().
@@ -108,7 +108,7 @@ typedef void (*data_entry_destroy_value_function)(void *value);
  * @return struct data_entry*
  *   The entry. NULL when the value is NULL or the memory is missing.
  */
-struct data_entry *data_entry_create(void *value, data_entry_destroy_value_function destroy_value);
+struct data_entry* data_entry_create(void *value, data_entry_destroy_value_function destroy_value);
 
 /**
  * Destroy an entry and its value. In a collection, its place is empty then.
@@ -128,7 +128,7 @@ void data_entry_destroy(struct data_entry *entry);
  *   The integer, which is there as long as the entry. NULL when the entry is NULL or holds
  *   something else.
  */
-const int *data_entry_int(const struct data_entry *entry);
+const int* data_entry_int(const struct data_entry *entry);
 
 /**
  * Give the text of an entry.
@@ -140,7 +140,7 @@ const int *data_entry_int(const struct data_entry *entry);
  *   The text, which is there as long as the entry. NULL when the entry is NULL or holds something
  *   else.
  */
-const char *data_entry_text(const struct data_entry *entry);
+const char* data_entry_text(const struct data_entry *entry);
 
 /**
  * Give the vector of an entry. To change its values, set a new entry with another vector.
@@ -152,7 +152,7 @@ const char *data_entry_text(const struct data_entry *entry);
  *   The vector, which is there as long as the entry. NULL when the entry is NULL or holds
  *   something else.
  */
-const struct vector *data_entry_vector(const struct data_entry *entry);
+const struct vector* data_entry_vector(const struct data_entry *entry);
 
 /**
  * Give the program's own value of an entry. The program may change it, but not destroy it.
@@ -164,7 +164,7 @@ const struct vector *data_entry_vector(const struct data_entry *entry);
  *   The value that data_entry_create() took over, which is there as long as the entry. NULL when
  *   the entry is NULL or holds something else.
  */
-void *data_entry_value(const struct data_entry *entry);
+void* data_entry_value(const struct data_entry *entry);
 
 /**
  * A function that prints an entry, for data_entries_print() and dataset_print(). It is
@@ -201,7 +201,7 @@ int data_entry_print(const struct data_entry *entry);
  * @return struct data_entries*
  *   The collection. NULL when the size is negative or the memory is missing.
  */
-struct data_entries *data_entries_create(int size);
+struct data_entries* data_entries_create(int size);
 
 /**
  * Destroy a collection and its entries. The collection of a row stays: data_row_destroy() destroys
@@ -234,7 +234,7 @@ int data_entries_size(const struct data_entries *entries);
  * @return const struct data_entry*
  *   The entry. NULL when the place is empty or there is none with this index.
  */
-const struct data_entry *data_entries_get(const struct data_entries *entries, int index);
+const struct data_entry* data_entries_get(const struct data_entries *entries, int index);
 
 /**
  * Put an entry at a place. An entry that is there already is destroyed.
@@ -279,7 +279,7 @@ int data_entries_print(const struct data_entries *entries, data_entry_print_func
  * @return struct data_row*
  *   The row. NULL when a number is negative or the memory is missing.
  */
-struct data_row *data_row_create(int input_count, int output_count);
+struct data_row* data_row_create(int input_count, int output_count);
 
 /**
  * Destroy a row with its entries. A row of a dataset is taken out of it first, so ask for the next
@@ -299,7 +299,7 @@ void data_row_destroy(struct data_row *row);
  * @return struct data_entries*
  *   The collection, to read and to fill. It belongs to the row. NULL for NULL.
  */
-struct data_entries *data_row_inputs(const struct data_row *row);
+struct data_entries* data_row_inputs(const struct data_row *row);
 
 /**
  * Give the outputs of a row.
@@ -310,7 +310,7 @@ struct data_entries *data_row_inputs(const struct data_row *row);
  * @return struct data_entries*
  *   The collection, to read and to fill. It belongs to the row. NULL for NULL.
  */
-struct data_entries *data_row_outputs(const struct data_row *row);
+struct data_entries* data_row_outputs(const struct data_row *row);
 
 /**
  * Give the row after a row of a dataset.
@@ -321,7 +321,7 @@ struct data_entries *data_row_outputs(const struct data_row *row);
  * @return struct data_row*
  *   The next row. NULL after the last one, for a row without a dataset, and for NULL.
  */
-struct data_row *data_row_next(const struct data_row *row);
+struct data_row* data_row_next(const struct data_row *row);
 
 /**
  * Give the row before a row of a dataset.
@@ -332,7 +332,7 @@ struct data_row *data_row_next(const struct data_row *row);
  * @return struct data_row*
  *   The previous row. NULL before the first one, for a row without a dataset, and for NULL.
  */
-struct data_row *data_row_previous(const struct data_row *row);
+struct data_row* data_row_previous(const struct data_row *row);
 
 /**
  * Create a dataset without rows.
@@ -340,7 +340,7 @@ struct data_row *data_row_previous(const struct data_row *row);
  * @return struct dataset*
  *   The dataset, or NULL without memory.
  */
-struct dataset *dataset_create(void);
+struct dataset* dataset_create(void);
 
 /**
  * Destroy a dataset with its rows.
@@ -370,7 +370,7 @@ int dataset_size(const struct dataset *data);
  * @return struct data_row*
  *   The row, which belongs to the dataset. NULL for a dataset without rows, and for NULL.
  */
-struct data_row *dataset_first_row(const struct dataset *data);
+struct data_row* dataset_first_row(const struct dataset *data);
 
 /**
  * Give the last row of a dataset. data_row_previous() leads to the others.
@@ -381,7 +381,7 @@ struct data_row *dataset_first_row(const struct dataset *data);
  * @return struct data_row*
  *   The row, which belongs to the dataset. NULL for a dataset without rows, and for NULL.
  */
-struct data_row *dataset_last_row(const struct dataset *data);
+struct data_row* dataset_last_row(const struct dataset *data);
 
 /**
  * Add a row to the end of a dataset.
@@ -428,7 +428,7 @@ int dataset_print(const struct dataset *data, data_entry_print_function print_en
  *   The new dataset, with as many rows, inputs and outputs. NULL with the reason in errno: EINVAL
  *   when numbers is NULL, a place is empty or an entry is no integer, and ENOMEM without memory.
  */
-struct dataset *dataset_numbers_to_texts(const struct dataset *numbers);
+struct dataset* dataset_numbers_to_texts(const struct dataset *numbers);
 
 /**
  * Make a new dataset with the tokens of the texts of another one.
@@ -454,7 +454,7 @@ struct dataset *dataset_numbers_to_texts(const struct dataset *numbers);
  *   character isn't in the alphabet; ERANGE when a row would get more than INT_MAX inputs or
  *   outputs; and ENOMEM without memory.
  */
-struct dataset *dataset_texts_to_tokens(const struct dataset *texts, const char *alphabet, int alphabet_size);
+struct dataset* dataset_texts_to_tokens(const struct dataset *texts, const char *alphabet, int alphabet_size);
 
 /**
  * Make a new dataset with a one-hot vector for each token of another one: 1 at the place of the
@@ -470,7 +470,7 @@ struct dataset *dataset_texts_to_tokens(const struct dataset *texts, const char 
  *   when tokens is NULL, alphabet_size is less than 1, a place is empty, or an entry is no integer
  *   or has no place in the alphabet; and ENOMEM without memory.
  */
-struct dataset *dataset_tokens_to_vectors(const struct dataset *tokens, int alphabet_size);
+struct dataset* dataset_tokens_to_vectors(const struct dataset *tokens, int alphabet_size);
 
 /**
  * A function that encodes one entry, for dataset_encode().
@@ -487,7 +487,7 @@ struct dataset *dataset_tokens_to_vectors(const struct dataset *tokens, int alph
  * @return struct data_entries*
  *   The new collection. NULL with the reason in errno when the entry can't be encoded.
  */
-typedef struct data_entries *(*data_entry_encode_function)(const struct data_entry *entry, void *context);
+typedef struct data_entries* (*data_entry_encode_function)(const struct data_entry *entry, void *context);
 
 /**
  * Make a new dataset out of another one with a function of the program's own, which encodes one
@@ -508,6 +508,6 @@ typedef struct data_entries *(*data_entry_encode_function)(const struct data_ent
  *   twice for the inputs of a row or for its outputs; ERANGE when a row would get more than
  *   INT_MAX inputs or outputs; and ENOMEM without memory.
  */
-struct dataset *dataset_encode(const struct dataset *raw_dataset, data_entry_encode_function encode_entry, void *context);
+struct dataset* dataset_encode(const struct dataset *raw_dataset, data_entry_encode_function encode_entry, void *context);
 
 #endif // DATASET_H

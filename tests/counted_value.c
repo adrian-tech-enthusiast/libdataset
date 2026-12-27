@@ -18,6 +18,6 @@ static void count_end(void *value) {
 }
 
 /** {@inheritdoc} */
-struct data_entry *counted_value_create(int *destroyed_count) {
+struct data_entry* counted_value_create(int *destroyed_count) {
   return data_entry_create(destroyed_count, count_end);
 }

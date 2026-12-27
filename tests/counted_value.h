@@ -16,6 +16,6 @@
  * @return struct data_entry*
  *   The entry, or NULL without memory.
  */
-struct data_entry *counted_value_create(int *destroyed_count);
+struct data_entry* counted_value_create(int *destroyed_count);
 
 #endif // COUNTED_VALUE_H
