@@ -26,7 +26,7 @@ _Static_assert(INT_MAX <= SIZE_MAX, "libdataset needs a size_t that holds every 
  * @return struct data_entry**
  *   The places, or NULL without memory.
  */
-static struct data_entry **create_places(int size) {
+static struct data_entry** create_places(int size) {
   struct data_entry **places = allocator_allocate((size_t)size, sizeof(*places));
   if (places == NULL) {
     return NULL;
@@ -38,7 +38,7 @@ static struct data_entry **create_places(int size) {
 }
 
 /** {@inheritdoc} */
-struct data_entries *data_entries_create(int size) {
+struct data_entries* data_entries_create(int size) {
   // As a size_t, a negative size would be huge, and only luck would let the allocation fail.
   if (size < 0) {
     return NULL;
@@ -104,7 +104,7 @@ static int has_place(const struct data_entries *entries, int index) {
 }
 
 /** {@inheritdoc} */
-const struct data_entry *data_entries_get(const struct data_entries *entries, int index) {
+const struct data_entry* data_entries_get(const struct data_entries *entries, int index) {
   if (!has_place(entries, index)) {
     return NULL;
   }

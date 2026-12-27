@@ -9,7 +9,7 @@
 #include "objects.h"
 
 /** {@inheritdoc} */
-struct data_row *data_row_internal_create_with(struct data_entries *inputs, struct data_entries *outputs) {
+struct data_row* data_row_internal_create_with(struct data_entries *inputs, struct data_entries *outputs) {
   struct data_row *row = NULL;
   if (inputs != NULL && outputs != NULL) {
     row = allocator_allocate(1, sizeof(*row));
@@ -26,14 +26,14 @@ struct data_row *data_row_internal_create_with(struct data_entries *inputs, stru
 }
 
 /** {@inheritdoc} */
-struct data_row *data_row_create(int input_count, int output_count) {
+struct data_row* data_row_create(int input_count, int output_count) {
   struct data_entries *inputs = data_entries_create(input_count);
   struct data_entries *outputs = data_entries_create(output_count);
   return data_row_internal_create_with(inputs, outputs);
 }
 
 /** {@inheritdoc} */
-struct data_entries *data_row_inputs(const struct data_row *row) {
+struct data_entries* data_row_inputs(const struct data_row *row) {
   if (row == NULL) {
     return NULL;
   }
@@ -41,7 +41,7 @@ struct data_entries *data_row_inputs(const struct data_row *row) {
 }
 
 /** {@inheritdoc} */
-struct data_entries *data_row_outputs(const struct data_row *row) {
+struct data_entries* data_row_outputs(const struct data_row *row) {
   if (row == NULL) {
     return NULL;
   }
@@ -49,7 +49,7 @@ struct data_entries *data_row_outputs(const struct data_row *row) {
 }
 
 /** {@inheritdoc} */
-struct data_row *data_row_next(const struct data_row *row) {
+struct data_row* data_row_next(const struct data_row *row) {
   if (row == NULL) {
     return NULL;
   }
@@ -57,7 +57,7 @@ struct data_row *data_row_next(const struct data_row *row) {
 }
 
 /** {@inheritdoc} */
-struct data_row *data_row_previous(const struct data_row *row) {
+struct data_row* data_row_previous(const struct data_row *row) {
   if (row == NULL) {
     return NULL;
   }

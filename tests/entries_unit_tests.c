@@ -7,12 +7,12 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <allocator_counter.h>
 #include <test.h>
 #include "../include/dataset.h"
 #include "counted_value.h"
 #include "entries_unit_tests.h"
 #include "notation.h"
-#include "test_memory.h"
 
 /**
  * The room for the name of a check.
@@ -76,7 +76,7 @@ static int check_sizes(void) {
     data_entries_destroy(entries);
   }
   // A size that reaches liballocator is refused there too, but only by luck.
-  const struct allocator_counter *counter = test_memory_counter();
+  const struct allocator_counter *counter = allocator_counter_of_program();
   static const int wrong_sizes[] = {-1, INT_MIN};
   for (size_t i = 0; i < sizeof(wrong_sizes) / sizeof(wrong_sizes[0]); i++) {
     size_t earlier_count = allocator_counter_calls(counter);

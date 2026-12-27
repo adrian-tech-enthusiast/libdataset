@@ -7,11 +7,11 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <allocator_counter.h>
 #include <test.h>
 #include "../include/dataset.h"
 #include "encoders_unit_tests.h"
 #include "notation.h"
-#include "test_memory.h"
 
 /**
  * The room for the name of a check, with its zero byte.
@@ -154,7 +154,7 @@ static const struct encoder_case refused_cases[] = {
  * @return struct dataset*
  *   What the encoder gives.
  */
-static struct dataset *encode(const struct encoder_case *test, const struct dataset *raw) {
+static struct dataset* encode(const struct encoder_case *test, const struct dataset *raw) {
   if (test->encoder == NUMBERS_TO_TEXTS) {
     return dataset_numbers_to_texts(raw);
   }
@@ -196,7 +196,7 @@ static int check_encoded(const struct encoder_case *test) {
  */
 static int check_refused(const struct encoder_case *test) {
   struct dataset *raw = (test->raw == NULL) ? NULL : notation_make(test->raw);
-  const struct allocator_counter *counter = test_memory_counter();
+  const struct allocator_counter *counter = allocator_counter_of_program();
   size_t earlier_count = allocator_counter_calls(counter);
   errno = 0;
   struct dataset *encoded = encode(test, raw);

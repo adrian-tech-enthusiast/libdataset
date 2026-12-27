@@ -45,7 +45,7 @@ static void print_entry(const char *name, struct data_entry *entry) {
  * @return struct data_entry*
  *   The entry, or NULL without memory.
  */
-static struct data_entry *create_vector_entry(void) {
+static struct data_entry* create_vector_entry(void) {
   struct vector *vector = vector_create(3);
   if (vector == NULL) {
     return NULL;
@@ -101,7 +101,7 @@ static int print_with_stars(const struct data_entry *entry) {
  * @return struct data_entry*
  *   The entry, or NULL without memory.
  */
-static struct data_entry *create_own_entry(void) {
+static struct data_entry* create_own_entry(void) {
   void *block = allocator_allocate(1, 1);
   return data_entry_create(block, NULL);
 }

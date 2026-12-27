@@ -24,7 +24,7 @@
  * @return struct data_entry*
  *   The entry, or NULL without memory.
  */
-static struct data_entry *make_text(const char *token, size_t length) {
+static struct data_entry* make_text(const char *token, size_t length) {
   char *text = st_copy_characters(token + 1, length - 2);
   struct data_entry *entry = data_entry_create_text(text);
   allocator_free(text);
@@ -42,7 +42,7 @@ static struct data_entry *make_text(const char *token, size_t length) {
  * @return struct data_entry*
  *   The entry, or NULL without memory.
  */
-static struct data_entry *make_vector(const char *token, size_t length) {
+static struct data_entry* make_vector(const char *token, size_t length) {
   struct vector *vector = vector_create((int)length - 2);
   for (size_t i = 1; vector != NULL && i < length - 1; i++) {
     vector->items[i - 1] = token[i] - '0';
@@ -61,7 +61,7 @@ static struct data_entry *make_vector(const char *token, size_t length) {
  * @return struct data_entry*
  *   The entry, or NULL without memory.
  */
-static struct data_entry *make_entry(const char *token, size_t length) {
+static struct data_entry* make_entry(const char *token, size_t length) {
   if (token[0] == '\'') {
     return make_text(token, length);
   }
@@ -150,7 +150,7 @@ static int add_row(struct dataset *data, const char *notation) {
 }
 
 /** {@inheritdoc} */
-struct dataset *notation_make(const char *notation) {
+struct dataset* notation_make(const char *notation) {
   struct dataset *data = dataset_create();
   int failure_count = data == NULL;
   const char *rest = notation;

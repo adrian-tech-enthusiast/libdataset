@@ -22,7 +22,7 @@
  * @return struct data_row*
  *   The row, or NULL without memory.
  */
-static struct data_row *create_counted_row(int *destroyed_count) {
+static struct data_row* create_counted_row(int *destroyed_count) {
   struct data_row *row = data_row_create(1, 0);
   struct data_entries *inputs = data_row_inputs(row);
   struct data_entry *entry = counted_value_create(destroyed_count);

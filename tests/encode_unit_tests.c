@@ -50,7 +50,7 @@ struct repeater {
  * @return struct data_entries*
  *   The new collection, or NULL without memory.
  */
-static struct data_entries *repeat(const struct data_entry *entry, void *context) {
+static struct data_entries* repeat(const struct data_entry *entry, void *context) {
   struct repeater *repeater = context;
   const int *number = data_entry_int(entry);
   size_t length = strlen(repeater->calls);
@@ -100,7 +100,7 @@ static int check_calls(void) {
  * @return struct data_entries*
  *   NULL.
  */
-static struct data_entries *refuse(const struct data_entry *entry, void *context) {
+static struct data_entries* refuse(const struct data_entry *entry, void *context) {
   (void)entry;
   const int *reason = context;
   if (*reason != 0) {
@@ -177,7 +177,7 @@ static void destroy_with_error(void *value) {
  * @return struct data_entries*
  *   A new collection; NULL with EDOM in errno when no call is left.
  */
-static struct data_entries *encode_until_refusal(const struct data_entry *entry, void *context) {
+static struct data_entries* encode_until_refusal(const struct data_entry *entry, void *context) {
   (void)entry;
   int *calls_left = context;
   if (*calls_left == 0) {
@@ -226,7 +226,7 @@ static int check_kept_reason(void) {
  * @return struct data_entries*
  *   The collection.
  */
-static struct data_entries *give_again(const struct data_entry *entry, void *context) {
+static struct data_entries* give_again(const struct data_entry *entry, void *context) {
   (void)entry;
   return context;
 }
