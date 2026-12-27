@@ -88,19 +88,27 @@ struct data_entry *data_entry_create_text(const char *text);
 struct data_entry *data_entry_create_vector(struct vector *vector);
 
 /**
+ * A function that destroys a value of the program's own, for data_entry_create().
+ *
+ * @param void *value
+ *   The value, never NULL.
+ */
+typedef void (*data_entry_destroy_value_function)(void *value);
+
+/**
  * Create an entry that takes a value of the program's own over. The library never looks into it:
  * the encoders for integers, texts and tokens refuse the entry, and data_entry_print() too.
  *
  * @param void *value
  *   The value. It belongs to the entry from then on, and is destroyed when there is no entry.
- * @param void (*destroy_value)(void *value)
+ * @param data_entry_destroy_value_function destroy_value
  *   The function that destroys the value. NULL stands for allocator_free(), for a value that is
  *   one block of liballocator.
  *
  * @return struct data_entry*
  *   The entry. NULL when the value is NULL or the memory is missing.
  */
-struct data_entry *data_entry_create(void *value, void (*destroy_value)(void *value));
+struct data_entry *data_entry_create(void *value, data_entry_destroy_value_function destroy_value);
 
 /**
  * Destroy an entry and its value. In a collection, its place is empty then.
@@ -157,6 +165,18 @@ const struct vector *data_entry_vector(const struct data_entry *entry);
  *   the entry is NULL or holds something else.
  */
 void *data_entry_value(const struct data_entry *entry);
+
+/**
+ * A function that prints an entry, for data_entries_print() and dataset_print(). It is
+ * data_entry_print(), or one of the program's own for its own values.
+ *
+ * @param const struct data_entry *entry
+ *   The entry, never NULL.
+ *
+ * @return int
+ *   0 when it printed the entry, otherwise another number.
+ */
+typedef int (*data_entry_print_function)(const struct data_entry *entry);
 
 /**
  * Print the value of an entry: an integer as 42, a text as 'abc', and a vector as
@@ -239,15 +259,14 @@ int data_entries_set(struct data_entries *entries, int index, struct data_entry 
  *
  * @param const struct data_entries *entries
  *   The collection.
- * @param int (*print_entry)(const struct data_entry *entry)
- *   The function that prints an entry: data_entry_print(), or one of the program's own for its own
- *   values. It returns 0 when it printed the entry.
+ * @param data_entry_print_function print_entry
+ *   The function that prints an entry.
  *
  * @return int
  *   0 when every entry was printed. 1 when print_entry refused one: nothing stands in its place,
  *   and the others are printed. 1 also when a pointer is NULL, and nothing is printed then.
  */
-int data_entries_print(const struct data_entries *entries, int (*print_entry)(const struct data_entry *entry));
+int data_entries_print(const struct data_entries *entries, data_entry_print_function print_entry);
 
 /**
  * Create a row with its two collections, whose places are all empty.
@@ -389,14 +408,14 @@ int dataset_add_row(struct dataset *data, struct data_row *row);
  *
  * @param const struct dataset *data
  *   The dataset.
- * @param int (*print_entry)(const struct data_entry *entry)
- *   The function that prints an entry, as for data_entries_print().
+ * @param data_entry_print_function print_entry
+ *   The function that prints an entry.
  *
  * @return int
  *   0 when every entry was printed. 1 when print_entry refused one: nothing stands in its place,
  *   and the others are printed. 1 also when a pointer is NULL, and nothing is printed then.
  */
-int dataset_print(const struct dataset *data, int (*print_entry)(const struct data_entry *entry));
+int dataset_print(const struct dataset *data, data_entry_print_function print_entry);
 
 /**
  * Make a new dataset with the integers of another one as texts of decimal digits: -12 becomes
@@ -454,18 +473,30 @@ struct dataset *dataset_texts_to_tokens(const struct dataset *texts, const char 
 struct dataset *dataset_tokens_to_vectors(const struct dataset *tokens, int alphabet_size);
 
 /**
+ * A function that encodes one entry, for dataset_encode().
+ *
+ * Each call gives a new collection from data_entries_create(), whose entries go to the end of the
+ * inputs or the outputs of the new row; an empty collection adds none. The library takes the
+ * collection over and destroys it soon after, so it must never be given a second time.
+ *
+ * @param const struct data_entry *entry
+ *   The entry, which stays in its dataset, or NULL for an empty place.
+ * @param void *context
+ *   What dataset_encode() got for the function.
+ *
+ * @return struct data_entries*
+ *   The new collection. NULL with the reason in errno when the entry can't be encoded.
+ */
+typedef struct data_entries *(*data_entry_encode_function)(const struct data_entry *entry, void *context);
+
+/**
  * Make a new dataset out of another one with a function of the program's own, which encodes one
  * entry. Its rows are in the same order.
  *
  * @param const struct dataset *raw_dataset
  *   The dataset. It stays as it is.
- * @param struct data_entries *(*encode_entry)(const struct data_entry *entry, void *context)
- *   The function. It is called for each place of each row, the inputs first, and gets NULL for an
- *   empty one. Each call gives a new collection from data_entries_create(), whose entries go to
- *   the end of the inputs or the outputs of the new row; an empty collection adds none. The
- *   library takes the collection over and destroys it soon after, so it must never be given a
- *   second time. When the function can't encode an entry, it gives NULL and leaves the reason in
- *   errno.
+ * @param data_entry_encode_function encode_entry
+ *   The function. It is called for each place of each row, the inputs first.
  * @param void *context
  *   What the function gets with each call, such as its settings, or NULL. The library never looks
  *   into it.
@@ -477,6 +508,6 @@ struct dataset *dataset_tokens_to_vectors(const struct dataset *tokens, int alph
  *   twice for the inputs of a row or for its outputs; ERANGE when a row would get more than
  *   INT_MAX inputs or outputs; and ENOMEM without memory.
  */
-struct dataset *dataset_encode(const struct dataset *raw_dataset, struct data_entries *(*encode_entry)(const struct data_entry *entry, void *context), void *context);
+struct dataset *dataset_encode(const struct dataset *raw_dataset, data_entry_encode_function encode_entry, void *context);
 
 #endif // DATASET_H

@@ -1,6 +1,7 @@
 /**
  * @file encode.c
- * @brief A new dataset out of another one, with each entry encoded.
+ * @brief The way from one dataset to a new one: every entry of every row goes through one
+ *   function, which is the program's own or one of encoders.c.
  */
 
 #include <errno.h>
@@ -17,9 +18,9 @@ struct encoding {
   /**
    * The function that turns one entry into a new collection, as for dataset_encode().
    *
-   * @var struct data_entries *(*encode_entry)(const struct data_entry *entry, void *context).
+   * @var data_entry_encode_function encode_entry.
    */
-  struct data_entries *(*encode_entry)(const struct data_entry *entry, void *context);
+  data_entry_encode_function encode_entry;
 
   /**
    * What the function gets with each call.
@@ -110,7 +111,7 @@ static struct data_entries **create_parts(int count) {
  */
 static void destroy_parts(struct data_entries **parts, int count) {
   for (int i = 0; i < count; i++) {
-    data_entries_free(parts[i]);
+    data_entries_internal_free(parts[i]);
   }
   allocator_free(parts);
 }
@@ -169,7 +170,7 @@ static struct data_entries *encode_and_join(struct encoding *encoding, const str
   }
   int first = 0;
   for (int i = 0; i < raw_entries->size; i++) {
-    data_entries_move(collection, first, parts[i]);
+    data_entries_internal_move(collection, first, parts[i]);
     first += parts[i]->size;
   }
   return collection;
@@ -222,7 +223,7 @@ static struct data_row *encode_row(struct encoding *encoding, const struct data_
     data_entries_destroy(inputs);
     return NULL;
   }
-  struct data_row *row = data_row_create_with(inputs, outputs);
+  struct data_row *row = data_row_internal_create_with(inputs, outputs);
   if (row == NULL) {
     encoding->reason = ENOMEM;
   }
@@ -255,7 +256,7 @@ static int encode_rows(struct encoding *encoding, const struct dataset *raw_data
 }
 
 /** {@inheritdoc} */
-struct dataset *dataset_encode(const struct dataset *raw_dataset, struct data_entries *(*encode_entry)(const struct data_entry *entry, void *context), void *context) {
+struct dataset *dataset_encode(const struct dataset *raw_dataset, data_entry_encode_function encode_entry, void *context) {
   if (raw_dataset == NULL || encode_entry == NULL) {
     errno = EINVAL;
     return NULL;

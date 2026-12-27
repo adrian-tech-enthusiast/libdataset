@@ -146,7 +146,7 @@ static int check_vectors(void) {
 static int check_own_values(void) {
   int destroyed_count = 0;
   struct data_entry *entry = counted_value_create(&destroyed_count);
-  void *value = data_entry_value(entry);
+  const void *value = data_entry_value(entry);
   int is_right = value == &destroyed_count && count_kinds(entry) == 1 && destroyed_count == 0;
   int failure_count = unit_test_report("data_entry_create()", is_right, "the entry has the value itself, and no other kind");
   data_entry_destroy(entry);

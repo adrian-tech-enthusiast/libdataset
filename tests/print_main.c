@@ -113,10 +113,10 @@ static struct data_entry *create_own_entry(void) {
  *   What it shows.
  * @param struct data_entry *const *places
  *   Three entries, which the collection takes over. NULL leaves a place empty.
- * @param int (*print_one)(const struct data_entry *entry)
+ * @param data_entry_print_function print_one
  *   The function that prints an entry, or NULL.
  */
-static void print_places(const char *name, struct data_entry *const *places, int (*print_one)(const struct data_entry *entry)) {
+static void print_places(const char *name, struct data_entry *const *places, data_entry_print_function print_one) {
   struct data_entries *entries = data_entries_create(3);
   int set_count = 0;
   for (int i = 0; i < 3; i++) {
@@ -200,10 +200,10 @@ static void add_sum(struct dataset *data, int first) {
  *   What it shows.
  * @param struct dataset *data
  *   The dataset, or NULL.
- * @param int (*print_one)(const struct data_entry *entry)
+ * @param data_entry_print_function print_one
  *   The function that prints an entry, or NULL.
  */
-static void print_dataset(const char *name, struct dataset *data, int (*print_one)(const struct data_entry *entry)) {
+static void print_dataset(const char *name, struct dataset *data, data_entry_print_function print_one) {
   printf("%s:\n", name);
   int status = dataset_print(data, print_one);
   print_status(status);

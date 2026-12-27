@@ -1,6 +1,7 @@
 /**
  * @file objects.h
- * @brief The objects, which only the library looks into.
+ * @brief What is inside the four types of dataset.h, and the functions that only the library's own
+ *   files call: their names have _internal_.
  */
 #ifndef OBJECTS_H
 #define OBJECTS_H
@@ -55,9 +56,9 @@ struct data_entry {
   /**
    * The function that destroys the value, never NULL.
    *
-   * @var void (*destroy_value)(void *value).
+   * @var data_entry_destroy_value_function destroy_value.
    */
-  void (*destroy_value)(void *value);
+  data_entry_destroy_value_function destroy_value;
 
   /**
    * Its place in the collection that has it; NULL without one.
@@ -169,13 +170,13 @@ struct dataset {
  *   What the value is.
  * @param void *value
  *   The value, or NULL when it couldn't be created. It is destroyed when there is no entry.
- * @param void (*destroy_value)(void *value)
+ * @param data_entry_destroy_value_function destroy_value
  *   The function that destroys it.
  *
  * @return struct data_entry*
  *   The entry. NULL when the value is NULL or the memory is missing.
  */
-struct data_entry *data_entry_wrap(enum data_entry_kind kind, void *value, void (*destroy_value)(void *value));
+struct data_entry *data_entry_internal_wrap(enum data_entry_kind kind, void *value, data_entry_destroy_value_function destroy_value);
 
 /**
  * Destroy a collection for its owner, which data_entries_destroy() refuses.
@@ -183,7 +184,7 @@ struct data_entry *data_entry_wrap(enum data_entry_kind kind, void *value, void 
  * @param struct data_entries *entries
  *   The collection; NULL does nothing.
  */
-void data_entries_free(struct data_entries *entries);
+void data_entries_internal_free(struct data_entries *entries);
 
 /**
  * Move every entry of a collection to another one. The places that they had are empty then.
@@ -195,7 +196,7 @@ void data_entries_free(struct data_entries *entries);
  * @param struct data_entries *source
  *   The collection that has them.
  */
-void data_entries_move(struct data_entries *target, int first, struct data_entries *source);
+void data_entries_internal_move(struct data_entries *target, int first, struct data_entries *source);
 
 /**
  * Create a row over two collections, and take them over.
@@ -208,6 +209,14 @@ void data_entries_move(struct data_entries *target, int first, struct data_entri
  * @return struct data_row*
  *   The row. NULL when a collection is NULL or the memory is missing; both are destroyed then.
  */
-struct data_row *data_row_create_with(struct data_entries *inputs, struct data_entries *outputs);
+struct data_row *data_row_internal_create_with(struct data_entries *inputs, struct data_entries *outputs);
+
+/**
+ * Take a row out of its dataset, and join the rows beside it.
+ *
+ * @param struct data_row *row
+ *   The row, which a dataset has. Its own fields still name its neighbours afterwards.
+ */
+void dataset_internal_remove_row(struct data_row *row);
 
 #endif // OBJECTS_H

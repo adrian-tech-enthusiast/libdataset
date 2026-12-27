@@ -1,6 +1,7 @@
 /**
  * @file encoders.c
- * @brief The three encoders: numbers to texts, texts to tokens, and tokens to vectors.
+ * @brief The library's own three functions for encode.c: numbers to texts, texts to tokens, and
+ *   tokens to vectors.
  */
 
 #include <errno.h>
@@ -93,7 +94,7 @@ static struct data_entries *encode_number(const struct data_entry *entry, void *
     return refuse_entry(EINVAL);
   }
   char *digits = st_itos(*number);
-  struct data_entry *text = data_entry_wrap(DATA_ENTRY_TEXT, digits, allocator_free);
+  struct data_entry *text = data_entry_internal_wrap(DATA_ENTRY_TEXT, digits, allocator_free);
   return wrap_entry(text);
 }
 
