@@ -86,6 +86,30 @@ static int check_texts(void) {
 }
 
 /**
+ * Check that no entry takes a vector that isn't whole.
+ *
+ * @param struct vector *vector
+ *   The vector. The call destroys it.
+ * @param int count
+ *   The count that it gets before the call.
+ * @param const char *name
+ *   The name of the check.
+ *
+ * @return int
+ *   The number of checks that failed: 0 or 1.
+ */
+static int check_refused_vector(struct vector *vector, int count, const char *name) {
+  if (vector == NULL) {
+    return unit_test_report("data_entry_create_vector()", 0, name);
+  }
+  vector->count = count;
+  struct data_entry *entry = data_entry_create_vector(vector);
+  int is_refused = (entry == NULL);
+  data_entry_destroy(entry);
+  return unit_test_report("data_entry_create_vector()", is_refused, name);
+}
+
+/**
  * Check entries with vectors. The memory of each group is counted, so a refused vector that stays
  * is noticed.
  *
@@ -104,18 +128,12 @@ static int check_vectors(void) {
   failure_count += unit_test_report("data_entry_create_vector()", missing_entry == NULL, "NULL is refused");
   data_entry_destroy(missing_entry);
 
-  // Only set to 0, it has neither values nor a count.
   struct vector *bare_vector = allocator_allocate_zeroed(1, sizeof(*bare_vector));
-  struct data_entry *bare_entry = data_entry_create_vector(bare_vector);
-  failure_count += unit_test_report("data_entry_create_vector()", bare_entry == NULL, "a vector that was only set to 0 is refused, and destroyed");
-  data_entry_destroy(bare_entry);
+  failure_count += check_refused_vector(bare_vector, 0, "a vector that was only set to 0 is refused, and destroyed");
+  struct vector *hollow_vector = allocator_allocate_zeroed(1, sizeof(*hollow_vector));
+  failure_count += check_refused_vector(hollow_vector, 1, "a vector with a count of 1 and no values is refused, and destroyed");
   struct vector *short_vector = vector_create(2);
-  if (short_vector != NULL) {
-    short_vector->count = 0;
-  }
-  struct data_entry *short_entry = data_entry_create_vector(short_vector);
-  failure_count += unit_test_report("data_entry_create_vector()", short_entry == NULL, "a vector with a count of 0 is refused, and destroyed");
-  data_entry_destroy(short_entry);
+  failure_count += check_refused_vector(short_vector, 0, "a vector with a count of 0 is refused, and destroyed");
   return failure_count;
 }
 

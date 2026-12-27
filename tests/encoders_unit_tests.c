@@ -10,6 +10,7 @@
 #include "../include/dataset.h"
 #include "encoders_unit_tests.h"
 #include "notation.h"
+#include "test_memory.h"
 
 /**
  * The encoders.
@@ -78,6 +79,14 @@ struct encoder_case {
    * @var const char *expected.
    */
   const char *expected;
+
+  /**
+   * 1 when the arguments themselves are refused, which happens before the first request for
+   * memory; 0 when an entry is.
+   *
+   * @var int has_wrong_arguments.
+   */
+  int has_wrong_arguments;
 };
 
 /**
@@ -104,28 +113,28 @@ static const struct encoder_case encoded_cases[] = {
  * What the encoders refuse.
  */
 static const struct encoder_case refused_cases[] = {
-  {.name = "no numbers", .encoder = NUMBERS_TO_TEXTS, .raw = NULL},
+  {.name = "no numbers", .encoder = NUMBERS_TO_TEXTS, .raw = NULL, .has_wrong_arguments = 1},
   {.name = "a text among numbers", .encoder = NUMBERS_TO_TEXTS, .raw = "1 '2'>3"},
   {.name = "a vector as an output of numbers", .encoder = NUMBERS_TO_TEXTS, .raw = "1>[10]"},
   {.name = "a value of the test's own among numbers", .encoder = NUMBERS_TO_TEXTS, .raw = "1>2;3>#"},
   {.name = "an empty place among numbers", .encoder = NUMBERS_TO_TEXTS, .raw = "1 _>2"},
-  {.name = "no texts", .encoder = TEXTS_TO_TOKENS, .raw = NULL, .alphabet = "ab", .alphabet_size = 2},
+  {.name = "no texts", .encoder = TEXTS_TO_TOKENS, .raw = NULL, .alphabet = "ab", .alphabet_size = 2, .has_wrong_arguments = 1},
   {.name = "a number among texts", .encoder = TEXTS_TO_TOKENS, .raw = "'a'>825307441", .alphabet = "ab", .alphabet_size = 2},
   {.name = "an empty place among texts", .encoder = TEXTS_TO_TOKENS, .raw = "'a'>_", .alphabet = "ab", .alphabet_size = 2},
   {.name = "a character outside of the alphabet", .encoder = TEXTS_TO_TOKENS, .raw = "'a'>'b';'abc'>'a'", .alphabet = "ab", .alphabet_size = 2},
   {.name = "a character behind the size of the alphabet", .encoder = TEXTS_TO_TOKENS, .raw = "'c'>", .alphabet = "abc", .alphabet_size = 2},
-  {.name = "no alphabet, and no rows", .encoder = TEXTS_TO_TOKENS, .raw = "", .alphabet = NULL, .alphabet_size = 2},
-  {.name = "an alphabet of 0 characters, and no rows", .encoder = TEXTS_TO_TOKENS, .raw = "", .alphabet = "ab", .alphabet_size = 0},
-  {.name = "an alphabet of -1 characters, and no rows", .encoder = TEXTS_TO_TOKENS, .raw = "", .alphabet = "ab", .alphabet_size = -1},
-  {.name = "a size that counts the end of the alphabet", .encoder = TEXTS_TO_TOKENS, .raw = "'a'>", .alphabet = "ab", .alphabet_size = 3},
-  {.name = "a size far behind the end of the alphabet", .encoder = TEXTS_TO_TOKENS, .raw = "'a'>", .alphabet = "ab", .alphabet_size = 2000000000},
-  {.name = "no tokens", .encoder = TOKENS_TO_VECTORS, .raw = NULL, .alphabet_size = 2},
+  {.name = "no alphabet, and no rows", .encoder = TEXTS_TO_TOKENS, .raw = "", .alphabet = NULL, .alphabet_size = 2, .has_wrong_arguments = 1},
+  {.name = "an alphabet of 0 characters, and no rows", .encoder = TEXTS_TO_TOKENS, .raw = "", .alphabet = "ab", .alphabet_size = 0, .has_wrong_arguments = 1},
+  {.name = "an alphabet of -1 characters, and no rows", .encoder = TEXTS_TO_TOKENS, .raw = "", .alphabet = "ab", .alphabet_size = -1, .has_wrong_arguments = 1},
+  {.name = "a size that counts the end of the alphabet", .encoder = TEXTS_TO_TOKENS, .raw = "'a'>", .alphabet = "ab", .alphabet_size = 3, .has_wrong_arguments = 1},
+  {.name = "a size far behind the end of the alphabet", .encoder = TEXTS_TO_TOKENS, .raw = "'a'>", .alphabet = "ab", .alphabet_size = 2000000000, .has_wrong_arguments = 1},
+  {.name = "no tokens", .encoder = TOKENS_TO_VECTORS, .raw = NULL, .alphabet_size = 2, .has_wrong_arguments = 1},
   {.name = "a text among tokens", .encoder = TOKENS_TO_VECTORS, .raw = "1>'1'", .alphabet_size = 2},
   {.name = "an empty place among tokens", .encoder = TOKENS_TO_VECTORS, .raw = "_>1", .alphabet_size = 2},
   {.name = "a token of -1", .encoder = TOKENS_TO_VECTORS, .raw = "0>-1", .alphabet_size = 2},
   {.name = "a token as large as the alphabet", .encoder = TOKENS_TO_VECTORS, .raw = "1>0;0 2>1", .alphabet_size = 2},
-  {.name = "vectors of 0 values, and no rows", .encoder = TOKENS_TO_VECTORS, .raw = "", .alphabet_size = 0},
-  {.name = "vectors of -1 values, and no rows", .encoder = TOKENS_TO_VECTORS, .raw = "", .alphabet_size = -1},
+  {.name = "vectors of 0 values, and no rows", .encoder = TOKENS_TO_VECTORS, .raw = "", .alphabet_size = 0, .has_wrong_arguments = 1},
+  {.name = "vectors of -1 values, and no rows", .encoder = TOKENS_TO_VECTORS, .raw = "", .alphabet_size = -1, .has_wrong_arguments = 1},
 };
 
 /**
@@ -179,13 +188,18 @@ static int check_encoded(const struct encoder_case *test) {
  */
 static int check_refused(const struct encoder_case *test) {
   struct dataset *raw = (test->raw == NULL) ? NULL : notation_make(test->raw);
+  const struct allocator_counter *counter = test_memory_counter();
+  size_t earlier_count = allocator_counter_calls(counter);
   errno = 0;
   struct dataset *encoded = encode(test, raw);
   int reason = errno;
+  size_t call_count = allocator_counter_calls(counter);
   int is_made = test->raw == NULL || raw != NULL;
+  int is_refused = encoded == NULL && reason == EINVAL;
+  int is_in_time = test->has_wrong_arguments == 0 || call_count == earlier_count;
   dataset_destroy(encoded);
   dataset_destroy(raw);
-  return unit_test_report("an encoder refuses", is_made != 0 && encoded == NULL && reason == EINVAL, test->name);
+  return unit_test_report("an encoder refuses", is_made != 0 && is_refused != 0 && is_in_time != 0, test->name);
 }
 
 /** {@inheritdoc} */

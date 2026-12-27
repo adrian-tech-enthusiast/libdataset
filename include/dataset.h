@@ -11,12 +11,17 @@
  *   destroy function of its type, and never with free().
  * - **Who frees what:** a container owns what was put into it. A function that takes something
  *   over also destroys it when it refuses, so nothing is left to free after a call. But what
- *   another container has already stays there.
+ *   another container has already stays there. A vector, or a value of the program's own, goes
+ *   into one entry only: the library can't see that two entries have the same one, and it would be
+ *   destroyed twice.
  * - **A missing object:** NULL is refused, also where it is the answer of a call that failed. So
  *   several calls can follow each other, and one look at the end is enough:
  *
  *     struct data_entry *seven = data_entry_create_int(7);
  *     int status = data_entries_set(inputs, 0, seven);
+ *
+ *   A function that sets errno sets it to EINVAL for the NULL then, and the first reason is gone.
+ *   So a program that shows the reason looks after each step.
  *
  * - **Printing:** only the functions whose names say so print something, and only the data. What
  *   the output itself refuses shows in ferror(stdout), as after printf().
@@ -456,10 +461,11 @@ struct dataset *dataset_tokens_to_vectors(const struct dataset *tokens, int alph
  *   The dataset. It stays as it is.
  * @param struct data_entries *(*encode_entry)(const struct data_entry *entry, void *context)
  *   The function. It is called for each place of each row, the inputs first, and gets NULL for an
- *   empty one. It gives a new collection from data_entries_create(), whose entries go to the end
- *   of the inputs or the outputs of the new row; an empty collection adds none. The library takes
- *   the collection over. When the function can't encode an entry, it gives NULL and leaves the
- *   reason in errno.
+ *   empty one. Each call gives a new collection from data_entries_create(), whose entries go to
+ *   the end of the inputs or the outputs of the new row; an empty collection adds none. The
+ *   library takes the collection over and destroys it soon after, so it must never be given a
+ *   second time. When the function can't encode an entry, it gives NULL and leaves the reason in
+ *   errno.
  * @param void *context
  *   What the function gets with each call, such as its settings, or NULL. The library never looks
  *   into it.
@@ -467,8 +473,9 @@ struct dataset *dataset_tokens_to_vectors(const struct dataset *tokens, int alph
  * @return struct dataset*
  *   The new dataset. NULL with the reason in errno, at the first entry that fails: what
  *   encode_entry left there, or EINVAL when it left nothing. EINVAL also when raw_dataset or
- *   encode_entry is NULL, or when the function gives a collection that isn't new; ERANGE when a
- *   row would get more than INT_MAX inputs or outputs; and ENOMEM without memory.
+ *   encode_entry is NULL, or when the function gives a collection that a row has, or the same one
+ *   twice for the inputs of a row or for its outputs; ERANGE when a row would get more than
+ *   INT_MAX inputs or outputs; and ENOMEM without memory.
  */
 struct dataset *dataset_encode(const struct dataset *raw_dataset, struct data_entries *(*encode_entry)(const struct data_entry *entry, void *context), void *context);
 

@@ -12,11 +12,12 @@
 #include "counted_value.h"
 #include "entries_unit_tests.h"
 #include "notation.h"
+#include "test_memory.h"
 
 /**
  * The room for the name of a check.
  */
-#define NAME_SIZE 64
+#define NAME_SIZE 96
 
 /**
  * Compare a collection with a text.
@@ -74,12 +75,16 @@ static int check_sizes(void) {
     failure_count += check_entries(name, entries, expected[i]);
     data_entries_destroy(entries);
   }
+  // A size that reaches liballocator is refused there too, but only by luck.
+  const struct allocator_counter *counter = test_memory_counter();
   static const int wrong_sizes[] = {-1, INT_MIN};
   for (size_t i = 0; i < sizeof(wrong_sizes) / sizeof(wrong_sizes[0]); i++) {
+    size_t earlier_count = allocator_counter_calls(counter);
     struct data_entries *entries = data_entries_create(wrong_sizes[i]);
+    size_t call_count = allocator_counter_calls(counter);
     char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "%d places are refused", wrong_sizes[i]);  // Every int fits.
-    failure_count += unit_test_report("data_entries_create()", entries == NULL, name);
+    (void)snprintf(name, sizeof(name), "%d places are refused before the first request for memory", wrong_sizes[i]);  // Every int fits.
+    failure_count += unit_test_report("data_entries_create()", entries == NULL && call_count == earlier_count, name);
     data_entries_destroy(entries);
   }
   int size = data_entries_size(NULL);

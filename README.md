@@ -19,7 +19,8 @@ steps that turn numbers into texts, texts into tokens, and tokens into one-hot v
 - **One look at the end:** a function that takes something over destroys it also when it refuses.
   So several calls can follow each other, and nothing is lost when one of them fails.
 - **Clear failures:** a step that gives NULL says in `errno` whether the data was wrong or the
-  memory was missing.
+  memory was missing. The next step refuses this NULL with a reason of its own, so look at `errno`
+  before it.
 - **Printing:** `dataset_print()` shows every row. Only the functions whose names say so print
   something.
 
