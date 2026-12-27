@@ -5,12 +5,18 @@
 
 #include <errno.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <test.h>
 #include "../include/dataset.h"
 #include "encoders_unit_tests.h"
 #include "notation.h"
 #include "test_memory.h"
+
+/**
+ * The room for the name of a check, with its zero byte.
+ */
+#define NAME_SIZE 128
 
 /**
  * The encoders.
@@ -171,7 +177,9 @@ static int check_encoded(const struct encoder_case *test) {
   struct dataset *raw = notation_make(test->raw);
   struct dataset *encoded = encode(test, raw);
   int failure_count = notation_check(test->name, encoded, test->expected);
-  failure_count += notation_check("the raw dataset stays", raw, test->raw);
+  char name[NAME_SIZE];
+  (void)snprintf(name, sizeof(name), "%s: the raw dataset stays", test->name);  // Each name fits.
+  failure_count += notation_check(name, raw, test->raw);
   dataset_destroy(encoded);
   dataset_destroy(raw);
   return failure_count;
