@@ -38,12 +38,12 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). These commands
-install version 2.0.1:
+install version 3.0.0:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v2.0.1
+   VERSION=v3.0.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libdataset/releases/download/$VERSION/libdataset.so -o /usr/local/lib/libdataset.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libdataset/$VERSION/include/dataset.h -o /usr/local/include/dataset.h
    ```
@@ -303,7 +303,7 @@ The compiler doesn't find these calls, which answer otherwise:
 | an encoder of your own that gives NULL and leaves `errno` alone | `errno` kept an older reason | `EINVAL` |
 | `data_row_destroy()` of a row that a dataset has | the dataset kept the address | the row leaves the dataset first |
 
-Version 3 needs liballocator 2.3.0, libmatrixmath 4.0.0 and libstr 5.1.0 or later.
+Version 3 needs liballocator 3.0.0, libmatrixmath 4.0.1 and libstr 5.1.1 or later.
 
 ## Contributing
 
