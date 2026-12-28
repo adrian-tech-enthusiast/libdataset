@@ -125,22 +125,6 @@ void* data_entry_value(const struct data_entry *entry) {
   return find_value(entry, DATA_ENTRY_OWN);
 }
 
-/**
- * Print a vector without ending the line, which vector_print() would do.
- *
- * @param const struct vector *vector
- *   The vector.
- */
-static void print_vector(const struct vector *vector) {
-  const char *separator = "";
-  printf("[");
-  for (int i = 0; i < vector->count; i++) {
-    printf("%s%.13f", separator, vector->items[i]);
-    separator = ", ";
-  }
-  printf("]");
-}
-
 /** {@inheritdoc} */
 int data_entry_print(const struct data_entry *entry) {
   const int *number = data_entry_int(entry);
@@ -155,7 +139,7 @@ int data_entry_print(const struct data_entry *entry) {
     return 0;
   }
   if (vector != NULL) {
-    print_vector(vector);
+    vector_print_values(vector);
     return 0;
   }
   return 1;
