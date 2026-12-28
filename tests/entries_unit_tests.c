@@ -69,12 +69,13 @@ static int check_sizes(void) {
   for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
     struct data_entries *entries = data_entries_create(sizes[i]);
     char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "a collection with %d places", sizes[i]);  // Every int fits.
+    (void)snprintf(name, sizeof(name), "a collection with %d places", sizes[i]); // Every int fits.
     int is_right = entries != NULL && data_entries_size(entries) == sizes[i];
     failure_count += unit_test_report("data_entries_create()", is_right, name);
     failure_count += check_entries(name, entries, expected[i]);
     data_entries_destroy(entries);
   }
+
   // A size that reaches liballocator is refused there too, but only by luck.
   const struct allocator_counter *counter = allocator_counter_of_program();
   static const int wrong_sizes[] = {-1, INT_MIN};
@@ -83,7 +84,7 @@ static int check_sizes(void) {
     struct data_entries *entries = data_entries_create(wrong_sizes[i]);
     size_t call_count = allocator_counter_calls(counter);
     char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "%d places are refused before the first request for memory", wrong_sizes[i]);  // Every int fits.
+    (void)snprintf(name, sizeof(name), "%d places are refused before the first request for memory", wrong_sizes[i]); // Every int fits.
     failure_count += unit_test_report("data_entries_create()", entries == NULL && call_count == earlier_count, name);
     data_entries_destroy(entries);
   }
@@ -99,14 +100,14 @@ static int check_sizes(void) {
  */
 static int check_places(void) {
   struct data_entries *entries = data_entries_create(3);
-  int wrong_count = set_integer(entries, 0, 5) != 0;
-  wrong_count += set_integer(entries, 2, 7) != 0;
+  int wrong_count = (set_integer(entries, 0, 5) != 0);
+  wrong_count += (set_integer(entries, 2, 7) != 0);
   int failure_count = check_entries("the first and the last place", entries, "5 _ 7");
   int destroyed_count = 0;
   struct data_entry *counted_entry = counted_value_create(&destroyed_count);
-  wrong_count += data_entries_set(entries, 1, counted_entry) != 0;
-  wrong_count += destroyed_count != 0;
-  wrong_count += set_integer(entries, 1, 6) != 0;
+  wrong_count += (data_entries_set(entries, 1, counted_entry) != 0);
+  wrong_count += (destroyed_count != 0);
+  wrong_count += (set_integer(entries, 1, 6) != 0);
   failure_count += unit_test_report("data_entries_set()", wrong_count == 0 && destroyed_count == 1, "destroys the entry that was there");
   failure_count += check_entries("another entry at the same place", entries, "5 6 7");
   data_entries_destroy(entries);
@@ -122,7 +123,7 @@ static int check_places(void) {
 static int check_missing_places(void) {
   static const int indexes[] = {-1, 2, INT_MAX, INT_MIN};
   struct data_entries *entries = data_entries_create(2);
-  int wrong_count = set_integer(entries, 0, 5) != 0;
+  int wrong_count = (set_integer(entries, 0, 5) != 0);
   int failure_count = unit_test_report("data_entries_set()", wrong_count == 0, "an entry for the tests of places");
   for (size_t i = 0; i < sizeof(indexes) / sizeof(indexes[0]); i++) {
     int destroyed_count = 0;
@@ -130,7 +131,7 @@ static int check_missing_places(void) {
     int status = data_entries_set(entries, indexes[i], entry);
     const struct data_entry *found_entry = data_entries_get(entries, indexes[i]);
     char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "refuses the place %d, and destroys the entry", indexes[i]);  // Every int fits, here and below.
+    (void)snprintf(name, sizeof(name), "refuses the place %d, and destroys the entry", indexes[i]); // Every int fits, here and below.
     failure_count += unit_test_report("data_entries_set()", status == 1 && destroyed_count == 1, name);
     (void)snprintf(name, sizeof(name), "has nothing at the place %d", indexes[i]);
     failure_count += unit_test_report("data_entries_get()", found_entry == NULL, name);
@@ -154,7 +155,7 @@ static int check_missing_objects(void) {
   const struct data_entry *found_entry = data_entries_get(NULL, 0);
   failure_count += unit_test_report("data_entries_get()", found_entry == NULL, "gives nothing without a collection");
   struct data_entries *entries = data_entries_create(1);
-  int wrong_count = set_integer(entries, 0, 5) != 0;
+  int wrong_count = (set_integer(entries, 0, 5) != 0);
   status = data_entries_set(entries, 0, NULL);
   failure_count += unit_test_report("data_entries_set()", wrong_count == 0 && status == 1, "refuses an entry that is NULL");
   failure_count += check_entries("the entry before it stays", entries, "5");
@@ -184,6 +185,7 @@ static int check_taken_entry(void) {
   failure_count += unit_test_report("data_entries_set()", outside_status == 1 && destroyed_count == 0, "leaves the entry where it is");
   failure_count += check_entries("the first place", entries, "# _");
   failure_count += check_entries("the other collection", other_entries, "_");
+
   // Now the entry leaves its place on its own.
   data_entry_destroy(entry);
   failure_count += check_entries("an entry that is destroyed leaves an empty place", entries, "_ _");

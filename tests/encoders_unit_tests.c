@@ -36,7 +36,7 @@ enum encoder {
   /**
    * dataset_tokens_to_vectors().
    */
-  TOKENS_TO_VECTORS
+  TOKENS_TO_VECTORS,
 };
 
 /**
@@ -178,7 +178,7 @@ static int check_encoded(const struct encoder_case *test) {
   struct dataset *encoded = encode(test, raw);
   int failure_count = notation_check(test->name, encoded, test->expected);
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "%s: the raw dataset stays", test->name);  // Each name fits.
+  (void)snprintf(name, sizeof(name), "%s: the raw dataset stays", test->name); // Each name fits.
   failure_count += notation_check(name, raw, test->raw);
   dataset_destroy(encoded);
   dataset_destroy(raw);

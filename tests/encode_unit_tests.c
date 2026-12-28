@@ -56,7 +56,7 @@ static struct data_entries* repeat(const struct data_entry *entry, void *context
   size_t length = strlen(repeater->calls);
   char *rest = repeater->calls + length;
   if (number == NULL) {
-    (void)snprintf(rest, CALLS_SIZE - length, "_ ");  // The room is enough for each test, here and below.
+    (void)snprintf(rest, CALLS_SIZE - length, "_ "); // The room is enough for each test, here and below.
     return data_entries_create(1);
   }
   (void)snprintf(rest, CALLS_SIZE - length, "%d ", *number);
@@ -126,6 +126,7 @@ static struct data_entries* refuse(const struct data_entry *entry, void *context
  */
 static int check_failure(const char *name, data_entry_encode_function encode_entry, void *context, int expected_reason) {
   struct dataset *raw = notation_make("1>2;3>4");
+
   // An older reason, which has to go.
   errno = EXDEV;
   struct dataset *encoded = dataset_encode(raw, encode_entry, context);

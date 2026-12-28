@@ -168,6 +168,7 @@ static struct data_entries* encode_text(const struct data_entry *entry, void *co
     return refuse_entry(EINVAL);
   }
   size_t length = strlen(text);
+
   // The size of a collection is an int, and a longer text would become a wrong one.
   if (!num_fits_int(length)) {
     return refuse_entry(ERANGE);
@@ -188,6 +189,7 @@ struct dataset* dataset_texts_to_tokens(const struct dataset *texts, const char 
   if (alphabet == NULL || alphabet_size < 1) {
     return refuse_arguments();
   }
+
   // A size that counts the zero byte at the end, or goes behind it, gives vectors that are too long.
   if (memchr(alphabet, '\0', (size_t)alphabet_size) != NULL) {
     return refuse_arguments();

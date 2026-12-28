@@ -90,7 +90,7 @@ static enum allocator_job_result create_own_entry(void *context) {
   (void)context;
   int destroyed_count = 0;
   struct data_entry *entry = counted_value_create(&destroyed_count);
-  int is_created = entry != NULL;
+  int is_created = (entry != NULL);
   data_entry_destroy(entry);
   return (destroyed_count == 1) ? give_result(is_created) : ALLOCATOR_JOB_WRONG;
 }
@@ -126,6 +126,7 @@ static enum allocator_job_result encode_numbers(void *context) {
   const struct dataset *numbers = context;
   errno = 0;
   struct dataset *texts = dataset_numbers_to_texts(numbers);
+
   // The first step that fails says why, and each one after it refuses its NULL.
   int reason = errno;
   struct dataset *tokens = dataset_texts_to_tokens(texts, "0123456789", 10);

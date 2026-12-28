@@ -2,6 +2,7 @@
  * @file entry_unit_tests.h
  * @brief The tests of one entry.
  */
+
 #ifndef ENTRY_UNIT_TESTS_H
 #define ENTRY_UNIT_TESTS_H
 

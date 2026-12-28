@@ -2,6 +2,7 @@
  * @file encoders_unit_tests.h
  * @brief The tests of the three encoders.
  */
+
 #ifndef ENCODERS_UNIT_TESTS_H
 #define ENCODERS_UNIT_TESTS_H
 

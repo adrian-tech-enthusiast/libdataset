@@ -48,6 +48,7 @@ struct data_entries* data_entries_create(int size) {
     return NULL;
   }
   *entries = (struct data_entries){.size = size, .entries = NULL, .is_owned = 0};
+
   // liballocator refuses 0 blocks, and that would look like missing memory.
   if (size == 0) {
     return entries;

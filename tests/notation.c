@@ -91,7 +91,7 @@ static struct data_entry* make_entry(const char *token, size_t length) {
 static int count_entries(const char *side, size_t length) {
   int count = (length > 0) ? 1 : 0;
   for (size_t i = 0; i < length; i++) {
-    count += side[i] == ' ';
+    count += (side[i] == ' ');
   }
   return count;
 }
@@ -153,7 +153,7 @@ static int add_row(struct dataset *data, const char *notation) {
 /** {@inheritdoc} */
 struct dataset* notation_make(const char *notation) {
   struct dataset *data = dataset_create();
-  int failure_count = data == NULL;
+  int failure_count = (data == NULL);
   const char *rest = notation;
   while (*rest != '\0' && failure_count == 0) {
     failure_count += add_row(data, rest);
@@ -177,7 +177,7 @@ struct dataset* notation_make(const char *notation) {
  */
 static void append(char *text, const char *piece) {
   size_t length = strlen(text);
-  (void)st_copy_start(piece, SIZE_MAX, text + length, NOTATION_SIZE - length);  // A text that is cut off is like no right one.
+  (void)st_copy_start(piece, SIZE_MAX, text + length, NOTATION_SIZE - length); // A text that is cut off is like no right one.
 }
 
 /**
@@ -215,7 +215,7 @@ static void append_entry(char *text, const struct data_entry *entry) {
     append(text, "_");
   } else if (number != NULL) {
     char digits[16];
-    (void)snprintf(digits, sizeof(digits), "%d", *number);  // Every int fits.
+    (void)snprintf(digits, sizeof(digits), "%d", *number); // Every int fits.
     append(text, digits);
   } else if (own_text != NULL) {
     append(text, "'");

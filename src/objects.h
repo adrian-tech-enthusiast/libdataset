@@ -3,6 +3,7 @@
  * @brief What is inside the four types of dataset.h, and the functions that only the library's own
  *   files call: their names have _internal_.
  */
+
 #ifndef OBJECTS_H
 #define OBJECTS_H
 
@@ -31,7 +32,7 @@ enum data_entry_kind {
   /**
    * A value of the program's own.
    */
-  DATA_ENTRY_OWN
+  DATA_ENTRY_OWN,
 };
 
 /**

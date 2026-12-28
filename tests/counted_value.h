@@ -2,6 +2,7 @@
  * @file counted_value.h
  * @brief A value of the test's own that counts how often it is destroyed.
  */
+
 #ifndef COUNTED_VALUE_H
 #define COUNTED_VALUE_H
 
