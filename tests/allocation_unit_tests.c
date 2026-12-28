@@ -5,7 +5,6 @@
 
 #include <errno.h>
 #include <stddef.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <allocator_counter.h>
@@ -15,16 +14,6 @@
 #include "allocation_unit_tests.h"
 #include "counted_value.h"
 #include "notation.h"
-
-/**
- * The most rounds of a job, above the number of requests of each one.
- */
-#define MOST_ROUNDS 200
-
-/**
- * The room for the name of a check.
- */
-#define NAME_SIZE 128
 
 /**
  * A job that asks for memory.
@@ -155,7 +144,7 @@ static enum allocator_job_result encode_numbers(void *context) {
 }
 
 /**
- * Let each request of a job fail once.
+ * Let each request of a job fail in turn: once alone, and once with all requests after it.
  *
  * @param const struct memory_job *job
  *   The job.
@@ -167,17 +156,10 @@ static enum allocator_job_result encode_numbers(void *context) {
  */
 static int check_job(const struct memory_job *job, void *context) {
   struct allocator_counter *counter = allocator_counter_of_program();
+  const struct allocator_counter_job counted_job = {.run = job->run, .context = context, .request_count = job->request_count};
   char text[ALLOCATOR_COUNTER_TEXT_SIZE];
-  struct allocator_counter_report report = allocator_counter_fail_each(counter, job->run, context, MOST_ROUNDS);
-  int is_right = allocator_counter_describe(&report, job->request_count, text, sizeof(text));
-  int failure_count = unit_test_report(job->name, is_right, text);
-
-  // The same, but no request after the failing one is granted.
-  char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "%s, with no memory after that", job->name);  // The room is enough for each name.
-  report = allocator_counter_fail_from_each(counter, job->run, context, MOST_ROUNDS);
-  is_right = allocator_counter_describe(&report, job->request_count, text, sizeof(text));
-  return failure_count + unit_test_report(name, is_right, text);
+  int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
+  return unit_test_report(job->name, is_right, text);
 }
 
 /** {@inheritdoc} */

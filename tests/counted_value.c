@@ -3,7 +3,6 @@
  * @brief A value of the test's own that counts how often it is destroyed.
  */
 
-#include <stddef.h>
 #include "counted_value.h"
 
 /**
