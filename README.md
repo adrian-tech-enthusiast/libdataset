@@ -30,27 +30,27 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [4.1.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v4.1.0) or later | gives the vectors |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.0) or later | writes numbers as texts, and copies texts |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.1) or later | gives the memory, and lets your program replace where it comes from |
+| [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [4.1.1](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v4.1.1) or later | gives the vectors |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.1) or later | writes numbers as texts, and copies texts |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses libdataset doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.4.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.4.0) or later | answers small questions about numbers |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.5.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.5.0) or later | answers small questions about numbers |
 
 ## Installation
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). These commands
-install version 3.0.1:
+install version 3.0.2:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v3.0.1
+   VERSION=v3.0.2
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libdataset/releases/download/$VERSION/libdataset.so -o /usr/local/lib/libdataset.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libdataset/$VERSION/include/dataset.h -o /usr/local/include/dataset.h
    ```
@@ -312,7 +312,7 @@ The compiler doesn't find these calls, which answer otherwise:
 | an encoder of your own that gives NULL and leaves `errno` alone | `errno` kept an older reason | `EINVAL` |
 | `data_row_destroy()` of a row that a dataset has | the dataset kept the address | the row leaves the dataset first |
 
-Version 3 needs liballocator 3.2.0, libmatrixmath 4.1.0 and libstr 5.6.0 or later.
+Version 3 needs liballocator 3.2.1, libmatrixmath 4.1.1 and libstr 5.6.1 or later.
 
 ## Contributing
 
