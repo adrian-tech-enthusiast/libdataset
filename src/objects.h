@@ -215,7 +215,7 @@ struct data_row* data_internal_row_create_with(struct data_entries *inputs, stru
  * Take a row out of its dataset, and join the rows beside it.
  *
  * @param struct data_row *row
- *   The row, which a dataset has. Its own fields still name its neighbours afterwards.
+ *   The row, which a dataset has. Its own fields still name its neighbors afterwards.
  */
 void dataset_internal_remove_row(struct data_row *row);
 

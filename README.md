@@ -32,14 +32,14 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 |---|---|---|
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | gives the memory, and lets your program replace where it comes from |
 | [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [4.0.2](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v4.0.2) or later | gives the vectors |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.2.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.2.1) or later | writes numbers as texts, and copies texts |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.5.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.5.0) or later | writes numbers as texts, and copies texts |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses libdataset doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.0.0) or later | answers small questions about numbers |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.2.0) or later | answers small questions about numbers |
 
 ## Installation
 
@@ -310,7 +310,7 @@ The compiler doesn't find these calls, which answer otherwise:
 | an encoder of your own that gives NULL and leaves `errno` alone | `errno` kept an older reason | `EINVAL` |
 | `data_row_destroy()` of a row that a dataset has | the dataset kept the address | the row leaves the dataset first |
 
-Version 3 needs liballocator 3.1.0, libmatrixmath 4.0.2 and libstr 5.2.1 or later.
+Version 3 needs liballocator 3.2.0, libmatrixmath 4.0.2 and libstr 5.5.0 or later.
 
 ## Contributing
 
