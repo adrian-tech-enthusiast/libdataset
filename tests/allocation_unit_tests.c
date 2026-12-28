@@ -174,7 +174,7 @@ static int check_job(const struct memory_job *job, void *context) {
 
   // The same, but no request after the failing one is granted.
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "%s, with no memory after that", job->name);
+  (void)snprintf(name, sizeof(name), "%s, with no memory after that", job->name);  // The room is enough for each name.
   report = allocator_counter_fail_from_each(counter, job->run, context, MOST_ROUNDS);
   is_right = allocator_counter_describe(&report, job->request_count, text, sizeof(text));
   return failure_count + unit_test_report(name, is_right, text);
