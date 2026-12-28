@@ -99,6 +99,7 @@ static int add_addition(struct dataset *additions, int a, int b) {
   struct data_entry *first = data_entry_create_int(a);
   struct data_entry *second = data_entry_create_int(b);
   struct data_entry *sum = data_entry_create_int(a + b);
+
   // What is missing is refused, and what is refused is destroyed. So one look at the end is enough.
   int failure_count = data_entries_set(inputs, 0, first);
   failure_count += data_entries_set(inputs, 1, second);
@@ -126,6 +127,7 @@ int main(void) {
     failure_count += dataset_print(additions, data_entry_print);
     failure_count += dataset_print(texts, data_entry_print);
     failure_count += dataset_print(tokens, data_entry_print);
+
     // The output of the first row starts with a 4.
     const struct data_row *row = dataset_first_row(vectors);
     const struct data_entries *outputs = data_row_outputs(row);
