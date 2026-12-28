@@ -119,6 +119,7 @@ static int check_refused_rows(void) {
   if (data == NULL) {
     return failure_count + unit_test_report("notation_make()", 0, "there is no dataset for the count");
   }
+
   // Nobody has the memory for so many rows, so only the count says that they are there.
   data->size = INT_MAX;
   row = create_counted_row(&destroyed_count);
@@ -143,14 +144,14 @@ static int check_taken_rows(void) {
   struct data_row *middle_row = data_row_next(first_row);
   struct data_row *last_row = dataset_last_row(data);
   struct data_row *single_row = dataset_first_row(single_data);
-  int accepted_count = dataset_add_row(data, first_row) == 0;
-  accepted_count += dataset_add_row(data, middle_row) == 0;
-  accepted_count += dataset_add_row(data, last_row) == 0;
-  accepted_count += dataset_add_row(single_data, single_row) == 0;
+  int accepted_count = (dataset_add_row(data, first_row) == 0);
+  accepted_count += (dataset_add_row(data, middle_row) == 0);
+  accepted_count += (dataset_add_row(data, last_row) == 0);
+  accepted_count += (dataset_add_row(single_data, single_row) == 0);
   int failure_count = unit_test_report("dataset_add_row()", accepted_count == 0, "refuses each row that the dataset has");
-  accepted_count = dataset_add_row(single_data, middle_row) == 0;
-  accepted_count += dataset_add_row(data, single_row) == 0;
-  accepted_count += dataset_add_row(NULL, single_row) == 0;
+  accepted_count = (dataset_add_row(single_data, middle_row) == 0);
+  accepted_count += (dataset_add_row(data, single_row) == 0);
+  accepted_count += (dataset_add_row(NULL, single_row) == 0);
   failure_count += unit_test_report("dataset_add_row()", accepted_count == 0, "refuses a row of another dataset, also its only one");
   failure_count += notation_check("the rows stay in the first dataset", data, "1>;2>;3>");
   failure_count += notation_check("the row stays in the other dataset", single_data, "4>");

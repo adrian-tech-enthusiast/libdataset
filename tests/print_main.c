@@ -120,7 +120,7 @@ static void print_places(const char *name, struct data_entry *const *places, dat
   struct data_entries *entries = data_entries_create(3);
   int set_count = 0;
   for (int i = 0; i < 3; i++) {
-    set_count += data_entries_set(entries, i, places[i]) == 0;
+    set_count += (data_entries_set(entries, i, places[i]) == 0);
   }
   printf("%s, %d entries: ", name, set_count);
   int status = data_entries_print(entries, print_one);
@@ -171,6 +171,7 @@ static void add_row(struct dataset *data, struct data_entry *first, struct data_
   struct data_row *row = data_row_create(2, 1);
   struct data_entries *inputs = data_row_inputs(row);
   struct data_entries *outputs = data_row_outputs(row);
+
   // The output shows what isn't set or added.
   (void)data_entries_set(inputs, 0, first);
   (void)data_entries_set(inputs, 1, second);
@@ -219,7 +220,7 @@ static void print_datasets(void) {
   add_sum(data, 1);
   add_sum(data, 4);
   struct data_row *empty_row = data_row_create(0, 0);
-  (void)dataset_add_row(data, empty_row);  // The output shows it.
+  (void)dataset_add_row(data, empty_row); // The output shows it.
   print_dataset("three rows, the last one without inputs and outputs", data, data_entry_print);
 
   data = dataset_create();

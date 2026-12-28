@@ -9,6 +9,7 @@
  *   entries.
  * - [010] is a vector of the values 0, 1 and 0, and # a value of the test's own.
  */
+
 #ifndef NOTATION_H
 #define NOTATION_H
 

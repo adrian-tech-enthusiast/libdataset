@@ -73,6 +73,7 @@ static struct data_entries* encode_one(struct encoding *encoding, const struct d
   if (part == NULL) {
     return stop_encoding(encoding, (reason == 0) ? EINVAL : reason);
   }
+
   // Another row has it, or it was given before: it would be destroyed twice.
   if (part->is_owned != 0) {
     return stop_encoding(encoding, EINVAL);
@@ -136,6 +137,7 @@ static int encode_parts(struct encoding *encoding, const struct data_entries *ra
     if (parts[i] == NULL) {
       return -1;
     }
+
     // Each part fits an int, but their total may not.
     if (parts[i]->size > INT_MAX - total) {
       encoding->reason = ERANGE;
@@ -249,6 +251,7 @@ static int encode_rows(struct encoding *encoding, const struct dataset *raw_data
     if (row == NULL) {
       return 1;
     }
+
     // No row is refused: each one is new, and there are no more of them than in the raw dataset.
     (void)dataset_add_row(encoded_dataset, row);
   }

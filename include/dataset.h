@@ -28,6 +28,7 @@
  * - **Threads:** several threads may read the same dataset, also to encode it, as long as none
  *   changes it.
  */
+
 #ifndef DATASET_H
 #define DATASET_H
 

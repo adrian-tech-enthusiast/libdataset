@@ -2,6 +2,7 @@
  * @file entries_unit_tests.h
  * @brief The tests of a collection.
  */
+
 #ifndef ENTRIES_UNIT_TESTS_H
 #define ENTRIES_UNIT_TESTS_H
 

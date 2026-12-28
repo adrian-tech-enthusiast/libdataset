@@ -29,10 +29,10 @@
  *   How many of the four getters give a value.
  */
 static int count_kinds(const struct data_entry *entry) {
-  int count = data_entry_int(entry) != NULL;
-  count += data_entry_text(entry) != NULL;
-  count += data_entry_vector(entry) != NULL;
-  count += data_entry_value(entry) != NULL;
+  int count = (data_entry_int(entry) != NULL);
+  count += (data_entry_text(entry) != NULL);
+  count += (data_entry_vector(entry) != NULL);
+  count += (data_entry_value(entry) != NULL);
   return count;
 }
 
@@ -51,7 +51,7 @@ static int check_integers(void) {
     int is_right = value != NULL && *value == values[i] && count_kinds(entry) == 1;
     data_entry_destroy(entry);
     char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "%d, and no other kind", values[i]);  // Every int fits.
+    (void)snprintf(name, sizeof(name), "%d, and no other kind", values[i]); // Every int fits.
     failure_count += unit_test_report("data_entry_create_int()", is_right, name);
   }
   return failure_count;

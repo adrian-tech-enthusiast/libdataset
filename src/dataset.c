@@ -62,6 +62,7 @@ void dataset_destroy(struct dataset *data) {
   if (data == NULL) {
     return;
   }
+
   // Each row leaves the dataset, so the next one becomes the first.
   while (data->first != NULL) {
     data_row_destroy(data->first);
