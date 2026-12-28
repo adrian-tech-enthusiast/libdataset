@@ -180,7 +180,8 @@ typedef int (*data_entry_print_function)(const struct data_entry *entry);
 
 /**
  * Print the value of an entry: an integer as 42, a text as 'abc', and a vector as
- * [0.0000000000000, 1.0000000000000], with 13 decimals.
+ * [0.0000000000000, 1.0000000000000], with 13 decimals. After setlocale(), the decimal sign is
+ * that of the language, which may be a comma too.
  *
  * @param const struct data_entry *entry
  *   The entry.

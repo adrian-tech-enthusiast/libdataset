@@ -46,7 +46,7 @@ static int check_new_row(void) {
   int has_places = data_entries_size(inputs) == 2 && data_entries_size(outputs) == 3;
   int failure_count = unit_test_report("data_row_create()", has_places, "2 inputs and 3 outputs");
   int is_alone = row != NULL && data_row_next(row) == NULL && data_row_previous(row) == NULL;
-  failure_count += unit_test_report("data_row_create()", is_alone, "a new row has no neighbours");
+  failure_count += unit_test_report("data_row_create()", is_alone, "a new row has no neighbors");
   data_entries_destroy(inputs);
   data_entries_destroy(outputs);
   has_places = data_entries_size(inputs) == 2 && data_entries_size(outputs) == 3;
@@ -73,8 +73,8 @@ static int check_new_row(void) {
  */
 static int check_missing_objects(void) {
   int has_collection = data_row_inputs(NULL) != NULL || data_row_outputs(NULL) != NULL;
-  int has_neighbour = data_row_next(NULL) != NULL || data_row_previous(NULL) != NULL;
-  int failure_count = unit_test_report("the functions of a row", has_collection == 0 && has_neighbour == 0, "NULL has nothing");
+  int has_neighbor = data_row_next(NULL) != NULL || data_row_previous(NULL) != NULL;
+  int failure_count = unit_test_report("the functions of a row", has_collection == 0 && has_neighbor == 0, "NULL has nothing");
   int has_row = dataset_first_row(NULL) != NULL || dataset_last_row(NULL) != NULL;
   int size = dataset_size(NULL);
   failure_count += unit_test_report("the functions of a dataset", has_row == 0 && size == 0, "NULL has no rows");
