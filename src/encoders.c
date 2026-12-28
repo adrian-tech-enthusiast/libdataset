@@ -5,11 +5,11 @@
  */
 
 #include <errno.h>
-#include <limits.h>
 #include <stddef.h>
 #include <string.h>
 #include <allocator.h>
 #include <matrixmath.h>
+#include <num.h>
 #include <strutils.h>
 #include "objects.h"
 
@@ -169,7 +169,7 @@ static struct data_entries* encode_text(const struct data_entry *entry, void *co
   }
   size_t length = strlen(text);
   // The size of a collection is an int, and a longer text would become a wrong one.
-  if (length > (size_t)INT_MAX) {
+  if (!num_fits_int(length)) {
     return refuse_entry(ERANGE);
   }
   struct data_entries *tokens = data_entries_create((int)length);

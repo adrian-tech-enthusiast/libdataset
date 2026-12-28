@@ -4,6 +4,7 @@
  */
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -176,11 +177,7 @@ struct dataset* notation_make(const char *notation) {
  */
 static void append(char *text, const char *piece) {
   size_t length = strlen(text);
-  size_t room = NOTATION_SIZE - length;
-  size_t piece_length = strlen(piece);
-  size_t copied_length = (piece_length < room) ? piece_length : room - 1;
-  memcpy(text + length, piece, copied_length);
-  text[length + copied_length] = '\0';
+  (void)st_copy_start(piece, SIZE_MAX, text + length, NOTATION_SIZE - length);  // A text that is cut off is like no right one.
 }
 
 /**

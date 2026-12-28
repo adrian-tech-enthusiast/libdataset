@@ -167,12 +167,17 @@ static enum allocator_job_result encode_numbers(void *context) {
  */
 static int check_job(const struct memory_job *job, void *context) {
   struct allocator_counter *counter = allocator_counter_of_program();
+  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
   struct allocator_counter_report report = allocator_counter_fail_each(counter, job->run, context, MOST_ROUNDS);
+  int is_right = allocator_counter_describe(&report, job->request_count, text, sizeof(text));
+  int failure_count = unit_test_report(job->name, is_right, text);
+
+  // The same, but no request after the failing one is granted.
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "asks for memory %zu times (%zu)", job->request_count, report.failed_count);  // The room is enough for each number, here and below.
-  int failure_count = unit_test_report(job->name, report.failed_count == job->request_count, name);
-  (void)snprintf(name, sizeof(name), "says each time when it is missing (%zu wrong, the first is %zu)", report.wrong_count, report.first_wrong);
-  return failure_count + unit_test_report(job->name, report.wrong_count == 0, name);
+  (void)snprintf(name, sizeof(name), "%s, with no memory after that", job->name);  // The room is enough for each name.
+  report = allocator_counter_fail_from_each(counter, job->run, context, MOST_ROUNDS);
+  is_right = allocator_counter_describe(&report, job->request_count, text, sizeof(text));
+  return failure_count + unit_test_report(name, is_right, text);
 }
 
 /** {@inheritdoc} */
