@@ -172,6 +172,61 @@ Its place 4 holds 1.0, and its place 5 0.0.
 - **A character is one byte.** A letter with an accent has two or more in UTF-8, and each one needs
   its place in the alphabet.
 
+### Your own encoder
+
+`dataset_encode()` calls a function of yours for each entry, and the function adds the new entries
+to the new row. This one makes two numbers of each one, and prints
+`Row #1: Input [3, 2] - Output [1, 4]`:
+
+```c
+#include <errno.h>
+#include <stdlib.h>
+
+#include <dataset.h>
+
+/**
+ * Split a number into its quotient and its rest: with 5 as the context, 17 becomes 3 and 2.
+ *
+ * @return int
+ *   0 on success; another number with the reason in errno.
+ */
+static int split_number(const struct data_entry *entry, struct data_entries *encoded, void *context) {
+  const int *divisor = context;
+  const int *number = data_entry_int(entry);
+  if (number == NULL) {
+    errno = EINVAL;
+    return 1;
+  }
+  struct data_entry *quotient = data_entry_create_int(*number / *divisor);
+  struct data_entry *rest = data_entry_create_int(*number % *divisor);
+
+  // Each entry that was refused is destroyed, and errno says why.
+  int failure_count = data_entries_add(encoded, quotient);
+  failure_count += data_entries_add(encoded, rest);
+  return failure_count;
+}
+
+int main(void) {
+  struct dataset *numbers = dataset_create();
+  struct data_row *row = data_row_create(1, 1);
+  struct data_entries *inputs = data_row_inputs(row);
+  struct data_entries *outputs = data_row_outputs(row);
+  struct data_entry *input = data_entry_create_int(17);
+  struct data_entry *output = data_entry_create_int(9);
+  int failure_count = data_entries_set(inputs, 0, input);
+  failure_count += data_entries_set(outputs, 0, output);
+  failure_count += dataset_add_row(numbers, row);
+
+  // The library hands the divisor on, and never looks into it.
+  int divisor = 5;
+  struct dataset *parts = dataset_encode(numbers, split_number, &divisor);
+  failure_count += dataset_print(parts, data_entry_print);
+  dataset_destroy(parts);
+  dataset_destroy(numbers);
+  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+```
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with the library:
@@ -192,7 +247,7 @@ Each function is described in [`include/dataset.h`](include/dataset.h):
 | `data_row_inputs()`, `data_row_outputs()` | give the two collections of a row |
 | `data_row_next()`, `data_row_previous()` | lead to the rows beside a row |
 | `data_entries_size()`, `data_entries_get()`, `data_entries_set()` | tell how many places a collection has, and read or fill one |
-| `data_entries_create()`, `data_entries_destroy()` | make a collection for your own encoder, and destroy it |
+| `data_entries_add()` | adds a place with an entry to the end of a collection |
 | `data_entry_create_int()`, `data_entry_create_text()`, `data_entry_create_vector()`, `data_entry_create()` | make an entry with an integer, a text, a vector, or a value of your own |
 | `data_entry_int()`, `data_entry_text()`, `data_entry_vector()`, `data_entry_value()` | give the value of an entry, or NULL when it has another kind |
 | `data_entry_destroy()` | destroys an entry, and empties its place |
@@ -216,14 +271,52 @@ types.
 
 So the text `"17"` of a dataset takes this way to its tokens: `dataset_texts_to_tokens()` in
 `encoders.c` hands its function to `dataset_encode()` in `encode.c`. That one goes from row to row,
-and calls the function for each entry. The function answers with a new collection, here with two
-tokens. The collections of a row's inputs are joined, and so are those of its outputs. Both together
-are a new row, which goes into the new dataset. `dataset_tokens_to_vectors()` does the same with the
-tokens, and a function of your own takes exactly this place.
+and puts a new row into the new dataset for each. Then it calls the function for each entry, and
+hands it the inputs or the outputs of this new row. The function adds what the entry becomes, here
+two tokens. `dataset_tokens_to_vectors()` does the same with the tokens, and a function of your own
+takes exactly this place.
 
 An entry has its kind and its place in a collection beside its value. A row of two numbers and their
-sum takes about 0.2 microseconds to build, 0.5 to become texts, 0.7 to become tokens and 1.2 to
-become vectors, on a laptop.
+sum takes about 0.15 microseconds to build, 0.25 to become texts, 0.3 to become tokens and 0.4 to
+0.6 to become vectors, measured on one computer.
+
+## From version 3 to version 4
+
+Only a program with an encoder of its own changes, and the compiler finds each place. The library
+hands the encoder the collection of the new row, so the encoder creates none any more, and can't
+give the same one twice:
+
+| Version 3 | Version 4 |
+|---|---|
+| `struct data_entries* encode(const struct data_entry *entry, void *context)` | `int encode(const struct data_entry *entry, struct data_entries *encoded, void *context)` |
+| `data_entries_create(n)`, and `data_entries_set()` for each place | `data_entries_add(encoded, entry)` for each entry |
+| gives the collection | gives 0 |
+| gives an empty collection, for an entry that becomes nothing | adds nothing, and gives 0 |
+| gives NULL, with the reason in `errno` | gives 1, with the reason in `errno`. `data_entries_add()` leaves its own there |
+| leaves a place of the collection empty | adds an entry, and calls `data_entry_destroy()` with it: its place stays, and is empty |
+| a collection for something else than an encoder | `data_row_inputs()` of a row from `data_row_create(n, 0)`, and `data_row_destroy()` at the end |
+
+An encoder that turns a number into its double was this in version 3:
+
+```text
+struct data_entries *encoded = data_entries_create(1);
+struct data_entry *twice = data_entry_create_int(2 * *number);
+if (data_entries_set(encoded, 0, twice) != 0) {
+  data_entries_destroy(encoded);
+  return NULL;
+}
+return encoded;
+```
+
+And this is version 4:
+
+```text
+struct data_entry *twice = data_entry_create_int(2 * *number);
+return data_entries_add(encoded, twice);
+```
+
+One answer changes that the compiler doesn't find: a function that makes a new dataset left 0 in
+`errno` after a success. Now `errno` stays as it was.
 
 ## From version 2 to version 3
 

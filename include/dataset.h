@@ -20,11 +20,14 @@
  *     struct data_entry *seven = data_entry_create_int(7);
  *     int status = data_entries_set(inputs, 0, seven);
  *
- *   A function that sets errno sets it to EINVAL for the NULL then, and the first reason is gone.
- *   So a program that shows the reason looks after each step.
+ *   A function that makes a new dataset sets errno to EINVAL for the NULL then, and the first
+ *   reason is gone. So a program that shows the reason looks after each step. When such a function
+ *   gives a dataset, errno stays as it was.
  *
  * - **Printing:** only the functions whose names say so print something, and only the data. What
  *   the output itself refuses shows in ferror(stdout), as after printf().
+ * - **What const says:** a const struct dataset * speaks about the list of the rows. A row that a
+ *   function gives out of it can still be changed, and so can its collections.
  * - **Threads:** several threads may read the same dataset, also to encode it, as long as none
  *   changes it.
  */
@@ -40,7 +43,8 @@
 struct data_entry;
 
 /**
- * A collection: a number of places, each with an entry or empty.
+ * A collection: a number of places, each with an entry or empty. It is the inputs or the outputs
+ * of a row, and belongs to the row.
  */
 struct data_entries;
 
@@ -80,8 +84,8 @@ struct data_entry* data_entry_create_text(const char *text);
  * Create an entry that takes a vector over.
  *
  * @param struct vector *vector
- *   The vector, from libmatrixmath. It belongs to the entry from then on, and is destroyed when
- *   there is no entry.
+ *   The vector, from libmatrixmath. It belongs to the entry from then on, and is destroyed
+ *   also when the call gives NULL.
  *
  * @return struct data_entry*
  *   The entry. NULL when the vector is NULL or has no values, or the memory is missing.
@@ -101,7 +105,8 @@ typedef void (*data_entry_destroy_value_function)(void *value);
  * the encoders for integers, texts and tokens refuse the entry, and data_entry_print() too.
  *
  * @param void *value
- *   The value. It belongs to the entry from then on, and is destroyed when there is no entry.
+ *   The value. It belongs to the entry from then on, and is destroyed also when the call gives
+ *   NULL.
  * @param data_entry_destroy_value_function destroy_value
  *   The function that destroys the value. NULL stands for allocator_free(), for a value that is
  *   one block of liballocator.
@@ -182,7 +187,8 @@ typedef int (*data_entry_print_function)(const struct data_entry *entry);
 /**
  * Print the value of an entry: an integer as 42, a text as 'abc', and a vector as
  * [0.0000000000000, 1.0000000000000], with 13 decimals. After setlocale(), the decimal sign is
- * that of the language, which may be a comma too.
+ * that of the language, which may be a comma too. A text is printed as it is: nothing marks a
+ * quote in it, as in 'it's'.
  *
  * @param const struct data_entry *entry
  *   The entry.
@@ -192,27 +198,6 @@ typedef int (*data_entry_print_function)(const struct data_entry *entry);
  *   printed then.
  */
 int data_entry_print(const struct data_entry *entry);
-
-/**
- * Create a collection whose places are all empty. A row brings its own two collections, so this is
- * for a function that dataset_encode() calls.
- *
- * @param int size
- *   The number of places, 0 or more.
- *
- * @return struct data_entries*
- *   The collection. NULL when the size is negative or the memory is missing.
- */
-struct data_entries* data_entries_create(int size);
-
-/**
- * Destroy a collection and its entries. The collection of a row stays: data_row_destroy() destroys
- * it.
- *
- * @param struct data_entries *entries
- *   The collection; NULL does nothing.
- */
-void data_entries_destroy(struct data_entries *entries);
 
 /**
  * Tell how many places a collection has, the empty ones too.
@@ -226,7 +211,8 @@ void data_entries_destroy(struct data_entries *entries);
 int data_entries_size(const struct data_entries *entries);
 
 /**
- * Give the entry at a place.
+ * Give the entry at a place. To empty the place, call data_entry_destroy() with the program's own
+ * pointer to the entry.
  *
  * @param const struct data_entries *entries
  *   The collection.
@@ -256,8 +242,25 @@ const struct data_entry* data_entries_get(const struct data_entries *entries, in
 int data_entries_set(struct data_entries *entries, int index, struct data_entry *entry);
 
 /**
- * Print the entries of a collection, with a comma and a space between them. An empty place is left
- * out.
+ * Add a place with an entry to the end of a collection. It is for a function that dataset_encode()
+ * calls, and for a row when nobody knows before how many entries it gets.
+ *
+ * @param struct data_entries *entries
+ *   The collection.
+ * @param struct data_entry *entry
+ *   The entry. The collection takes it over.
+ *
+ * @return int
+ *   0 on success. 1 with the reason in errno: EINVAL when entries is NULL, or a collection has the
+ *   entry already, also when it is this one; ERANGE when there are INT_MAX places; and ENOMEM
+ *   without memory. An entry that is NULL counts as one that had no memory. The collection is as
+ *   it was then. The entry is destroyed, but for one that a collection has.
+ */
+int data_entries_add(struct data_entries *entries, struct data_entry *entry);
+
+/**
+ * Print the entries of a collection, with a comma and a space between them. An empty place leaves
+ * nothing, not even its comma. An entry that print_entry refuses leaves its comma: [, 2].
  *
  * @param const struct data_entries *entries
  *   The collection.
@@ -265,8 +268,8 @@ int data_entries_set(struct data_entries *entries, int index, struct data_entry 
  *   The function that prints an entry.
  *
  * @return int
- *   0 when every entry was printed. 1 when print_entry refused one: nothing stands in its place,
- *   and the others are printed. 1 also when a pointer is NULL, and nothing is printed then.
+ *   0 when every entry was printed. 1 when print_entry refused one; the others are printed. 1 also
+ *   when a pointer is NULL, and nothing is printed then.
  */
 int data_entries_print(const struct data_entries *entries, data_entry_print_function print_entry);
 
@@ -408,14 +411,16 @@ int dataset_add_row(struct dataset *data, struct data_row *row);
  *   Row #1: Input [1, 2] - Output [3]
  *   -----------------------------------------------
  *
+ * Between the brackets stands what data_entries_print() prints.
+ *
  * @param const struct dataset *data
  *   The dataset.
  * @param data_entry_print_function print_entry
  *   The function that prints an entry.
  *
  * @return int
- *   0 when every entry was printed. 1 when print_entry refused one: nothing stands in its place,
- *   and the others are printed. 1 also when a pointer is NULL, and nothing is printed then.
+ *   0 when every entry was printed. 1 when print_entry refused one; the others are printed. 1 also
+ *   when a pointer is NULL, and nothing is printed then.
  */
 int dataset_print(const struct dataset *data, data_entry_print_function print_entry);
 
@@ -475,21 +480,21 @@ struct dataset* dataset_texts_to_tokens(const struct dataset *texts, const char 
 struct dataset* dataset_tokens_to_vectors(const struct dataset *tokens, int alphabet_size);
 
 /**
- * A function that encodes one entry, for dataset_encode().
- *
- * Each call gives a new collection from data_entries_create(), whose entries go to the end of the
- * inputs or the outputs of the new row; an empty collection adds none. The library takes the
- * collection over and destroys it soon after, so it must never be given a second time.
+ * A function that encodes one entry, for dataset_encode(). It adds the new entries to the row with
+ * data_entries_add(): one, several or none.
  *
  * @param const struct data_entry *entry
  *   The entry, which stays in its dataset, or NULL for an empty place.
+ * @param struct data_entries *encoded
+ *   The inputs or the outputs of the new row, with what the calls before this one have added.
  * @param void *context
  *   What dataset_encode() got for the function.
  *
- * @return struct data_entries*
- *   The new collection. NULL with the reason in errno when the entry can't be encoded.
+ * @return int
+ *   0 on success. Another number when the entry can't be encoded, with the reason in errno, where
+ *   data_entries_add() leaves its own.
  */
-typedef struct data_entries* (*data_entry_encode_function)(const struct data_entry *entry, void *context);
+typedef int (*data_entry_encode_function)(const struct data_entry *entry, struct data_entries *encoded, void *context);
 
 /**
  * Make a new dataset out of another one with a function of the program's own, which encodes one
@@ -506,9 +511,7 @@ typedef struct data_entries* (*data_entry_encode_function)(const struct data_ent
  * @return struct dataset*
  *   The new dataset. NULL with the reason in errno, at the first entry that fails: what
  *   encode_entry left there, or EINVAL when it left nothing. EINVAL also when raw_dataset or
- *   encode_entry is NULL, or when the function gives a collection that a row has, or the same one
- *   twice for the inputs of a row or for its outputs; ERANGE when a row would get more than
- *   INT_MAX inputs or outputs; and ENOMEM without memory.
+ *   encode_entry is NULL, and ENOMEM without memory.
  */
 struct dataset* dataset_encode(const struct dataset *raw_dataset, data_entry_encode_function encode_entry, void *context);
 

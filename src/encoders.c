@@ -39,12 +39,12 @@ struct alphabet {
  * @param int reason
  *   The reason, a value of errno.
  *
- * @return struct data_entries*
- *   NULL, for the encoder to return.
+ * @return int
+ *   1, for the encoder to return, with the reason in errno.
  */
-static struct data_entries* refuse_entry(int reason) {
+static int refuse_entry(int reason) {
   errno = reason;
-  return NULL;
+  return 1;
 }
 
 /**
@@ -59,43 +59,27 @@ static struct dataset* refuse_arguments(void) {
 }
 
 /**
- * Put a new entry into a collection of its own.
- *
- * @param struct data_entry *entry
- *   The entry, or NULL when there was no memory for it. The collection takes it over.
- *
- * @return struct data_entries*
- *   The collection, or NULL with ENOMEM in errno.
- */
-static struct data_entries* wrap_entry(struct data_entry *entry) {
-  struct data_entries *collection = data_entries_create(1);
-  if (data_entries_set(collection, 0, entry) != 0) {
-    data_entries_destroy(collection);
-    return refuse_entry(ENOMEM);
-  }
-  return collection;
-}
-
-/**
  * Encode an integer as a text of decimal digits.
  *
  * @param const struct data_entry *entry
  *   The entry with the integer.
+ * @param struct data_entries *encoded
+ *   The collection that gets one entry with the text.
  * @param void *context
  *   Not used: the digits need no settings.
  *
- * @return struct data_entries*
- *   One entry with the text, or NULL with the reason in errno.
+ * @return int
+ *   0 on success; 1 with the reason in errno.
  */
-static struct data_entries* encode_number(const struct data_entry *entry, void *context) {
+static int encode_number(const struct data_entry *entry, struct data_entries *encoded, void *context) {
   (void)context;
   const int *number = data_entry_int(entry);
   if (number == NULL) {
     return refuse_entry(EINVAL);
   }
   char *digits = st_itos(*number);
-  struct data_entry *text = data_internal_entry_wrap(DATA_ENTRY_TEXT, digits, allocator_free);
-  return wrap_entry(text);
+  struct data_entry *text_entry = data_internal_entry_wrap(DATA_ENTRY_TEXT, digits, allocator_free);
+  return data_entries_add(encoded, text_entry);
 }
 
 /** {@inheritdoc} */
@@ -104,51 +88,26 @@ struct dataset* dataset_numbers_to_texts(const struct dataset *numbers) {
 }
 
 /**
- * Create an entry with the token of a character.
+ * Add the token of a character to a collection.
  *
- * @param const struct alphabet *alphabet
- *   The alphabet.
+ * @param struct data_entries *encoded
+ *   The collection.
  * @param char character
  *   The character.
- *
- * @return struct data_entry*
- *   The entry. NULL with the reason in errno: EINVAL when the character isn't in the alphabet,
- *   and ENOMEM without memory.
- */
-static struct data_entry* create_token(const struct alphabet *alphabet, char character) {
-  const char *place = memchr(alphabet->characters, character, alphabet->size);
-  if (place == NULL) {
-    errno = EINVAL;
-    return NULL;
-  }
-  struct data_entry *token = data_entry_create_int((int)(place - alphabet->characters));
-  if (token == NULL) {
-    errno = ENOMEM;
-  }
-  return token;
-}
-
-/**
- * Fill a collection with the token of each character of a text.
- *
- * @param struct data_entries *tokens
- *   The collection, with one place for each character.
- * @param const char *text
- *   The text.
  * @param const struct alphabet *alphabet
  *   The alphabet.
  *
  * @return int
- *   0 on success; 1 with the reason in errno.
+ *   0 on success; 1 with the reason in errno, which is EINVAL when the character isn't in the
+ *   alphabet.
  */
-static int fill_with_tokens(struct data_entries *tokens, const char *text, const struct alphabet *alphabet) {
-  for (int i = 0; text[i] != '\0'; i++) {
-    struct data_entry *token = create_token(alphabet, text[i]);
-    if (data_entries_set(tokens, i, token) != 0) {
-      return 1;
-    }
+static int add_token(struct data_entries *encoded, char character, const struct alphabet *alphabet) {
+  const char *place = memchr(alphabet->characters, character, alphabet->size);
+  if (place == NULL) {
+    return refuse_entry(EINVAL);
   }
-  return 0;
+  struct data_entry *token_entry = data_entry_create_int((int)(place - alphabet->characters));
+  return data_entries_add(encoded, token_entry);
 }
 
 /**
@@ -156,32 +115,31 @@ static int fill_with_tokens(struct data_entries *tokens, const char *text, const
  *
  * @param const struct data_entry *entry
  *   The entry with the text.
+ * @param struct data_entries *encoded
+ *   The collection that gets one entry for each character.
  * @param void *context
  *   The alphabet, a const struct alphabet *.
  *
- * @return struct data_entries*
- *   One entry for each character, or NULL with the reason in errno.
+ * @return int
+ *   0 on success; 1 with the reason in errno.
  */
-static struct data_entries* encode_text(const struct data_entry *entry, void *context) {
+static int encode_text(const struct data_entry *entry, struct data_entries *encoded, void *context) {
   const char *text = data_entry_text(entry);
   if (text == NULL) {
     return refuse_entry(EINVAL);
   }
-  size_t length = strlen(text);
 
-  // The size of a collection is an int, and a longer text would become a wrong one.
+  // The collection would refuse one token too many as well, but only after 2 billion others.
+  size_t length = strlen(text);
   if (!num_fits_int(length)) {
     return refuse_entry(ERANGE);
   }
-  struct data_entries *tokens = data_entries_create((int)length);
-  if (tokens == NULL) {
-    return refuse_entry(ENOMEM);
+  for (size_t i = 0; i < length; i++) {
+    if (add_token(encoded, text[i], context) != 0) {
+      return 1;
+    }
   }
-  if (fill_with_tokens(tokens, text, context) != 0) {
-    data_entries_destroy(tokens); // It keeps errno.
-    return NULL;
-  }
-  return tokens;
+  return 0;
 }
 
 /** {@inheritdoc} */
@@ -190,7 +148,7 @@ struct dataset* dataset_texts_to_tokens(const struct dataset *texts, const char 
     return refuse_arguments();
   }
 
-  // A size that counts the zero byte at the end, or goes behind it, gives vectors that are too long.
+  // A size that counts the zero byte at the end, or goes behind it, is no number of characters.
   if (memchr(alphabet, '\0', (size_t)alphabet_size) != NULL) {
     return refuse_arguments();
   }
@@ -223,20 +181,22 @@ static struct data_entry* create_one_hot(int token, int size) {
  *
  * @param const struct data_entry *entry
  *   The entry with the token.
+ * @param struct data_entries *encoded
+ *   The collection that gets one entry with the vector.
  * @param void *context
  *   The number of characters in the alphabet, a const int *.
  *
- * @return struct data_entries*
- *   One entry with the vector, or NULL with the reason in errno.
+ * @return int
+ *   0 on success; 1 with the reason in errno.
  */
-static struct data_entries* encode_token(const struct data_entry *entry, void *context) {
+static int encode_token(const struct data_entry *entry, struct data_entries *encoded, void *context) {
   const int *alphabet_size = context;
   const int *token = data_entry_int(entry);
   if (token == NULL || *token < 0 || *token >= *alphabet_size) {
     return refuse_entry(EINVAL);
   }
-  struct data_entry *vector = create_one_hot(*token, *alphabet_size);
-  return wrap_entry(vector);
+  struct data_entry *vector_entry = create_one_hot(*token, *alphabet_size);
+  return data_entries_add(encoded, vector_entry);
 }
 
 /** {@inheritdoc} */

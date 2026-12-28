@@ -21,10 +21,7 @@ struct data_entry* data_internal_entry_wrap(enum data_entry_kind kind, void *val
     destroy_value(value);
     return NULL;
   }
-  entry->kind = kind;
-  entry->value = value;
-  entry->destroy_value = destroy_value;
-  entry->place = NULL;
+  *entry = (struct data_entry){.kind = kind, .index = 0, .collection = NULL, .value = value, .destroy_value = destroy_value};
   return entry;
 }
 
@@ -80,8 +77,8 @@ void data_entry_destroy(struct data_entry *entry) {
   if (entry == NULL) {
     return;
   }
-  if (entry->place != NULL) {
-    *entry->place = NULL;
+  if (entry->collection != NULL) {
+    entry->collection->entries[entry->index] = NULL;
   }
   entry->destroy_value(entry->value);
   allocator_free(entry);

@@ -7,6 +7,7 @@
 #ifndef OBJECTS_H
 #define OBJECTS_H
 
+#include <stddef.h>
 #include "../include/dataset.h"
 
 /**
@@ -48,6 +49,20 @@ struct data_entry {
   enum data_entry_kind kind;
 
   /**
+   * The index of its place in the collection that has it; it says nothing without one.
+   *
+   * @var int index.
+   */
+  int index;
+
+  /**
+   * The collection that has it; NULL without one.
+   *
+   * @var struct data_entries *collection.
+   */
+  struct data_entries *collection;
+
+  /**
    * The value, never NULL.
    *
    * @var void *value.
@@ -60,17 +75,10 @@ struct data_entry {
    * @var data_entry_destroy_value_function destroy_value.
    */
   data_entry_destroy_value_function destroy_value;
-
-  /**
-   * Its place in the collection that has it; NULL without one.
-   *
-   * @var struct data_entry **place.
-   */
-  struct data_entry **place;
 };
 
 /**
- * A number of places for entries.
+ * A number of places for entries. Each collection belongs to a row, which destroys it.
  */
 struct data_entries {
 
@@ -82,18 +90,19 @@ struct data_entries {
   int size;
 
   /**
-   * The places; NULL when there are none. An empty one is NULL.
+   * How many places have room in the array: 0 when there is no array.
+   *
+   * @var size_t capacity.
+   */
+  size_t capacity;
+
+  /**
+   * The places; NULL when none has room. An empty one is NULL. The array can move when a place is
+   * added, so nothing keeps an address in it.
    *
    * @var struct data_entry **entries.
    */
   struct data_entry **entries;
-
-  /**
-   * 1 when a row or an encoding has the collection, and destroys it; otherwise 0.
-   *
-   * @var int is_owned.
-   */
-  int is_owned;
 };
 
 /**
@@ -180,37 +189,23 @@ struct dataset {
 struct data_entry* data_internal_entry_wrap(enum data_entry_kind kind, void *value, data_entry_destroy_value_function destroy_value);
 
 /**
- * Destroy a collection for its owner, which data_entries_destroy() refuses.
+ * Create a collection whose places are all empty.
+ *
+ * @param int size
+ *   The number of places, 0 or more.
+ *
+ * @return struct data_entries*
+ *   The collection, or NULL without memory.
+ */
+struct data_entries* data_internal_entries_create(int size);
+
+/**
+ * Destroy a collection and its entries.
  *
  * @param struct data_entries *entries
  *   The collection; NULL does nothing.
  */
-void data_internal_entries_free(struct data_entries *entries);
-
-/**
- * Move every entry of a collection to another one. The places that they had are empty then.
- *
- * @param struct data_entries *target
- *   The collection that gets them.
- * @param int first
- *   The place for the first one. It and the places after it are empty, and there are enough.
- * @param struct data_entries *source
- *   The collection that has them.
- */
-void data_internal_entries_move(struct data_entries *target, int first, struct data_entries *source);
-
-/**
- * Create a row over two collections, and take them over.
- *
- * @param struct data_entries *inputs
- *   The inputs, or NULL when they couldn't be created.
- * @param struct data_entries *outputs
- *   The outputs, or NULL.
- *
- * @return struct data_row*
- *   The row. NULL when a collection is NULL or the memory is missing; both are destroyed then.
- */
-struct data_row* data_internal_row_create_with(struct data_entries *inputs, struct data_entries *outputs);
+void data_internal_entries_destroy(struct data_entries *entries);
 
 /**
  * Take a row out of its dataset, and join the rows beside it.
