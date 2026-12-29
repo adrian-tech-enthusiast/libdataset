@@ -30,16 +30,16 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.1) or later | gives the memory, and lets your program replace where it comes from |
-| [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [4.1.1](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v4.1.1) or later | gives the vectors |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.1) or later | writes numbers as texts, and copies texts |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.3](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.3) or later | gives the memory, and lets your program replace where it comes from |
+| [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [4.2.1](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v4.2.1) or later | gives the vectors |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.7.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.7.1) or later | writes numbers as texts, and copies texts |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses libdataset doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.5.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.5.0) or later | answers small questions about numbers |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.8.1](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.8.1) or later | answers small questions about numbers |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest), and
 `.github/build.sh` fetches it.
@@ -48,12 +48,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). These commands
-install version 4.0.0:
+install version 4.0.1:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v4.0.0
+   VERSION=v4.0.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libdataset/releases/download/$VERSION/libdataset.so -o /usr/local/lib/libdataset.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libdataset/$VERSION/include/dataset.h -o /usr/local/include/dataset.h
    ```
