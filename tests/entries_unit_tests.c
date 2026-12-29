@@ -321,7 +321,8 @@ static int check_refused_additions(void) {
   reason = errno;
   failure_count += unit_test_report("data_entries_add()", status == 1 && reason == ENOMEM, "an entry that is NULL had no memory");
 
-  // Only the size says that there are so many places. The last one is still allowed, so only the entry is missing.
+  // Only the size says that there are so many places. The last one is still allowed, so only the
+  // entry is missing.
   entries->size = INT_MAX - 1;
   errno = 0;
   status = data_entries_add(entries, NULL);
