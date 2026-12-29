@@ -117,16 +117,16 @@ static int print_collection(const struct data_entries *entries, data_entry_print
  *
  * @param const struct data_row *row
  *   The row.
- * @param int row_number
- *   Its number; the first row has 1.
+ * @param int index
+ *   Its place in the dataset, from 0. Its number in the line is larger by 1.
  * @param data_entry_print_function print_entry
  *   The function that prints an entry.
  *
  * @return int
  *   0 when every entry was printed, otherwise 1.
  */
-static int print_row(const struct data_row *row, int row_number, data_entry_print_function print_entry) {
-  printf("Row #%d: Input ", row_number);
+static int print_row(const struct data_row *row, int index, data_entry_print_function print_entry) {
+  printf("Row #%d: Input ", index + 1);
   int input_status = print_collection(row->inputs, print_entry);
   printf(" - Output ");
   int output_status = print_collection(row->outputs, print_entry);
@@ -140,14 +140,14 @@ int dataset_print(const struct dataset *data, data_entry_print_function print_en
     return 1;
   }
   int status = 0;
-  int row_number = 1;
+  int index = 0;
   printf("-----------------------------------------------\n");
   printf("Dataset: # rows %d.\n", data->size);
   for (const struct data_row *row = data->first; row != NULL; row = row->next) {
-    if (print_row(row, row_number, print_entry) != 0) {
+    if (print_row(row, index, print_entry) != 0) {
       status = 1;
     }
-    row_number++;
+    index++;
   }
   printf("-----------------------------------------------\n");
   return status;

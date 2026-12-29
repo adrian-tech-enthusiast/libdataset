@@ -1,17 +1,27 @@
 /**
  * @file dataset_unit_tests.c
  * @brief The tests of the rows and of the dataset that has them.
+ *
+ * It reads objects.h because of one limit: a dataset has at most INT_MAX rows, and nobody has the
+ * memory for so many. So a test writes this size into the dataset itself.
  */
 
 #include <limits.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <allocator_counter.h>
 #include <test.h>
 #include "../include/dataset.h"
 #include "../src/objects.h"
 #include "counted_value.h"
 #include "dataset_unit_tests.h"
 #include "notation.h"
+
+/**
+ * The room for the name of a check.
+ */
+#define NAME_SIZE 128
 
 /**
  * Create a row whose one input counts how often it is destroyed.
@@ -41,27 +51,39 @@ static struct data_row* create_counted_row(int *destroyed_count) {
  */
 static int check_new_row(void) {
   struct data_row *row = data_row_create(2, 3);
-  struct data_entries *inputs = data_row_inputs(row);
-  struct data_entries *outputs = data_row_outputs(row);
+  const struct data_entries *inputs = data_row_inputs(row);
+  const struct data_entries *outputs = data_row_outputs(row);
   int has_places = data_entries_size(inputs) == 2 && data_entries_size(outputs) == 3;
   int failure_count = unit_test_report("data_row_create()", has_places, "2 inputs and 3 outputs");
   int is_alone = row != NULL && data_row_next(row) == NULL && data_row_previous(row) == NULL;
   failure_count += unit_test_report("data_row_create()", is_alone, "a new row has no neighbors");
-  data_entries_destroy(inputs);
-  data_entries_destroy(outputs);
-  has_places = data_entries_size(inputs) == 2 && data_entries_size(outputs) == 3;
-  failure_count += unit_test_report("data_entries_destroy()", has_places, "leaves the collections of a row alone");
   data_row_destroy(row);
 
   struct data_row *empty_row = data_row_create(0, 0);
   failure_count += unit_test_report("data_row_create()", empty_row != NULL, "a row without inputs and outputs");
   data_row_destroy(empty_row);
-  struct data_row *first_wrong_row = data_row_create(-1, 1);
-  struct data_row *second_wrong_row = data_row_create(1, -1);
-  int is_refused = first_wrong_row == NULL && second_wrong_row == NULL;
-  failure_count += unit_test_report("data_row_create()", is_refused, "refuses -1 inputs, and -1 outputs");
-  data_row_destroy(first_wrong_row);
-  data_row_destroy(second_wrong_row);
+  return failure_count;
+}
+
+/**
+ * Check rows with a negative number of inputs or of outputs.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_negative_counts(void) {
+  static const int counts[][2] = {{-1, 1}, {1, -1}, {INT_MIN, 0}, {0, INT_MIN}};
+  const struct allocator_counter *counter = allocator_counter_of_program();
+  int failure_count = 0;
+  for (size_t i = 0; i < sizeof(counts) / sizeof(counts[0]); i++) {
+    size_t earlier_count = allocator_counter_calls(counter);
+    struct data_row *row = data_row_create(counts[i][0], counts[i][1]);
+    size_t call_count = allocator_counter_calls(counter);
+    char name[NAME_SIZE];
+    (void)snprintf(name, sizeof(name), "refuses %d inputs and %d outputs before the first request for memory", counts[i][0], counts[i][1]); // Every int fits.
+    failure_count += unit_test_report("data_row_create()", row == NULL && call_count == earlier_count, name);
+    data_row_destroy(row);
+  }
   return failure_count;
 }
 
@@ -120,7 +142,7 @@ static int check_refused_rows(void) {
     return failure_count + unit_test_report("notation_make()", 0, "there is no dataset for the count");
   }
 
-  // Nobody has the memory for so many rows, so only the count says that they are there.
+  // Only the size says that there are so many rows.
   data->size = INT_MAX;
   row = create_counted_row(&destroyed_count);
   status = dataset_add_row(data, row);
@@ -191,6 +213,7 @@ static int check_destroyed_rows(void) {
 /** {@inheritdoc} */
 int run_dataset_unit_tests(void) {
   int failure_count = check_new_row();
+  failure_count += check_negative_counts();
   failure_count += check_missing_objects();
   failure_count += check_order();
   failure_count += check_refused_rows();

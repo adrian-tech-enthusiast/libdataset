@@ -9,27 +9,23 @@
 #include "objects.h"
 
 /** {@inheritdoc} */
-struct data_row* data_internal_row_create_with(struct data_entries *inputs, struct data_entries *outputs) {
-  struct data_row *row = NULL;
-  if (inputs != NULL && outputs != NULL) {
-    row = allocator_allocate(1, sizeof(*row));
-  }
-  if (row == NULL) {
-    data_internal_entries_free(inputs);
-    data_internal_entries_free(outputs);
+struct data_row* data_row_create(int input_count, int output_count) {
+  // As a size_t, a negative number would be huge, and only luck would let the allocation fail.
+  if (input_count < 0 || output_count < 0) {
     return NULL;
   }
-  inputs->is_owned = 1;
-  outputs->is_owned = 1;
-  *row = (struct data_row){.inputs = inputs, .outputs = outputs, .dataset = NULL, .previous = NULL, .next = NULL};
+  struct data_row *row = allocator_allocate(1, sizeof(*row));
+  if (row == NULL) {
+    return NULL;
+  }
+  *row = (struct data_row){.inputs = NULL, .outputs = NULL, .dataset = NULL, .previous = NULL, .next = NULL};
+  row->inputs = data_internal_entries_create(input_count);
+  row->outputs = data_internal_entries_create(output_count);
+  if (row->inputs == NULL || row->outputs == NULL) {
+    data_row_destroy(row);
+    return NULL;
+  }
   return row;
-}
-
-/** {@inheritdoc} */
-struct data_row* data_row_create(int input_count, int output_count) {
-  struct data_entries *inputs = data_entries_create(input_count);
-  struct data_entries *outputs = data_entries_create(output_count);
-  return data_internal_row_create_with(inputs, outputs);
 }
 
 /** {@inheritdoc} */
@@ -72,7 +68,7 @@ void data_row_destroy(struct data_row *row) {
   if (row->dataset != NULL) {
     dataset_internal_remove_row(row);
   }
-  data_internal_entries_free(row->inputs);
-  data_internal_entries_free(row->outputs);
+  data_internal_entries_destroy(row->inputs);
+  data_internal_entries_destroy(row->outputs);
   allocator_free(row);
 }

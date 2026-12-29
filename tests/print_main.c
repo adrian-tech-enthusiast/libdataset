@@ -117,7 +117,8 @@ static struct data_entry* create_own_entry(void) {
  *   The function that prints an entry, or NULL.
  */
 static void print_places(const char *name, struct data_entry *const *places, data_entry_print_function print_one) {
-  struct data_entries *entries = data_entries_create(3);
+  struct data_row *row = data_row_create(3, 0);
+  struct data_entries *entries = data_row_inputs(row);
   int set_count = 0;
   for (int i = 0; i < 3; i++) {
     set_count += (data_entries_set(entries, i, places[i]) == 0);
@@ -125,7 +126,7 @@ static void print_places(const char *name, struct data_entry *const *places, dat
   printf("%s, %d entries: ", name, set_count);
   int status = data_entries_print(entries, print_one);
   print_status(status);
-  data_entries_destroy(entries);
+  data_row_destroy(row);
 }
 
 /**
@@ -145,11 +146,12 @@ static void print_collections(void) {
   print_places("a function of the test's own", starred, print_with_stars);
   struct data_entry *unprinted[3] = {data_entry_create_int(1), NULL, NULL};
   print_places("no function", unprinted, NULL);
-  struct data_entries *empty = data_entries_create(0);
+  struct data_row *empty_row = data_row_create(0, 0);
+  const struct data_entries *empty = data_row_inputs(empty_row);
   printf("a collection without places: ");
   int status = data_entries_print(empty, data_entry_print);
   print_status(status);
-  data_entries_destroy(empty);
+  data_row_destroy(empty_row);
   printf("NULL: ");
   status = data_entries_print(NULL, data_entry_print);
   print_status(status);

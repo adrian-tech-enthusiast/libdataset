@@ -16,6 +16,12 @@
 #include "notation.h"
 
 /**
+ * More rounds than any job has requests for memory. How many it has isn't written down: the other
+ * libraries ask too, and a new version of them can ask more often.
+ */
+#define MOST_ROUNDS 1000
+
+/**
  * A job that asks for memory.
  */
 struct memory_job {
@@ -33,13 +39,6 @@ struct memory_job {
    * @var allocator_job_function run.
    */
   allocator_job_function run;
-
-  /**
-   * How often it asks for memory.
-   *
-   * @var size_t request_count.
-   */
-  size_t request_count;
 };
 
 /**
@@ -114,6 +113,36 @@ static enum allocator_job_result add_row(void *context) {
 }
 
 /**
+ * Add entries to a collection until its array has to get larger. What is refused leaves the
+ * collection as it was, and says that the memory was missing.
+ *
+ * @param void *context
+ *   Not used.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result grow_collection(void *context) {
+  (void)context;
+  struct data_row *row = data_row_create(1, 0);
+  struct data_entries *inputs = data_row_inputs(row);
+  int first_size = data_entries_size(inputs);
+  int added_count = 0;
+  int wrong_count = 0;
+  for (int i = 0; i < 4 && row != NULL; i++) {
+    struct data_entry *entry = data_entry_create_int(i);
+    errno = 0;
+    int is_added = (data_entries_add(inputs, entry) == 0);
+    int reason = errno;
+    wrong_count += (is_added == 0 && reason != ENOMEM);
+    added_count += is_added;
+  }
+  wrong_count += (data_entries_size(inputs) != first_size + added_count);
+  data_row_destroy(row);
+  return (wrong_count == 0) ? give_result(added_count == 4) : ALLOCATOR_JOB_WRONG;
+}
+
+/**
  * Encode numbers in all three steps.
  *
  * @param void *context
@@ -157,7 +186,7 @@ static enum allocator_job_result encode_numbers(void *context) {
  */
 static int check_job(const struct memory_job *job, void *context) {
   struct allocator_counter *counter = allocator_counter_of_program();
-  const struct allocator_counter_job counted_job = {.run = job->run, .context = context, .request_count = job->request_count};
+  const struct allocator_counter_job counted_job = {.run = job->run, .context = context, .most_rounds = MOST_ROUNDS};
   char text[ALLOCATOR_COUNTER_TEXT_SIZE];
   int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
   return unit_test_report(job->name, is_right, text);
@@ -166,10 +195,11 @@ static int check_job(const struct memory_job *job, void *context) {
 /** {@inheritdoc} */
 int run_allocation_unit_tests(void) {
   static const struct memory_job jobs[] = {
-    {.name = "an entry of each kind", .run = create_entries, .request_count = 7},
-    {.name = "an entry with a value of the test's own", .run = create_own_entry, .request_count = 1},
-    {.name = "a dataset with a row", .run = add_row, .request_count = 6},
-    {.name = "all three encoders", .run = encode_numbers, .request_count = 66},
+    {.name = "an entry of each kind", .run = create_entries},
+    {.name = "an entry with a value of the test's own", .run = create_own_entry},
+    {.name = "a collection that grows", .run = grow_collection},
+    {.name = "a dataset with a row", .run = add_row},
+    {.name = "all three encoders", .run = encode_numbers},
   };
   struct dataset *numbers = notation_make("12>;>7");
   int failure_count = 0;

@@ -1,9 +1,10 @@
 /**
  * @file entries.c
  * @brief A collection: a number of places, how an entry gets into one, and how all are printed. A
- *   row has two of them, and each encoder answers with one.
+ *   row has two of them, and an encoder adds entries to those of a new row.
  */
 
+#include <errno.h>
 #include <limits.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -38,16 +39,12 @@ static struct data_entry** create_places(int size) {
 }
 
 /** {@inheritdoc} */
-struct data_entries* data_entries_create(int size) {
-  // As a size_t, a negative size would be huge, and only luck would let the allocation fail.
-  if (size < 0) {
-    return NULL;
-  }
+struct data_entries* data_internal_entries_create(int size) {
   struct data_entries *entries = allocator_allocate(1, sizeof(*entries));
   if (entries == NULL) {
     return NULL;
   }
-  *entries = (struct data_entries){.size = size, .entries = NULL, .is_owned = 0};
+  *entries = (struct data_entries){.size = size, .capacity = (size_t)size, .entries = NULL};
 
   // liballocator refuses 0 blocks, and that would look like missing memory.
   if (size == 0) {
@@ -62,7 +59,7 @@ struct data_entries* data_entries_create(int size) {
 }
 
 /** {@inheritdoc} */
-void data_internal_entries_free(struct data_entries *entries) {
+void data_internal_entries_destroy(struct data_entries *entries) {
   if (entries == NULL) {
     return;
   }
@@ -71,14 +68,6 @@ void data_internal_entries_free(struct data_entries *entries) {
   }
   allocator_free(entries->entries);
   allocator_free(entries);
-}
-
-/** {@inheritdoc} */
-void data_entries_destroy(struct data_entries *entries) {
-  if (entries == NULL || entries->is_owned != 0) {
-    return;
-  }
-  data_internal_entries_free(entries);
 }
 
 /** {@inheritdoc} */
@@ -115,21 +104,22 @@ const struct data_entry* data_entries_get(const struct data_entries *entries, in
 /**
  * Put an entry at an empty place.
  *
- * @param struct data_entry **place
- *   The place.
+ * @param struct data_entries *entries
+ *   The collection.
+ * @param int index
+ *   The place, which has room in the array.
  * @param struct data_entry *entry
- *   The entry, or NULL, which leaves the place empty.
+ *   The entry, which no collection has.
  */
-static void fill_place(struct data_entry **place, struct data_entry *entry) {
-  *place = entry;
-  if (entry != NULL) {
-    entry->place = place;
-  }
+static void fill_place(struct data_entries *entries, int index, struct data_entry *entry) {
+  entries->entries[index] = entry;
+  entry->collection = entries;
+  entry->index = index;
 }
 
 /** {@inheritdoc} */
 int data_entries_set(struct data_entries *entries, int index, struct data_entry *entry) {
-  if (entry == NULL || entry->place != NULL) {
+  if (entry == NULL || entry->collection != NULL) {
     return 1;
   }
   if (!has_place(entries, index)) {
@@ -137,16 +127,65 @@ int data_entries_set(struct data_entries *entries, int index, struct data_entry 
     return 1;
   }
   data_entry_destroy(entries->entries[index]);
-  fill_place(&entries->entries[index], entry);
+  fill_place(entries, index, entry);
   return 0;
 }
 
-/** {@inheritdoc} */
-void data_internal_entries_move(struct data_entries *target, int first, struct data_entries *source) {
-  for (int i = 0; i < source->size; i++) {
-    fill_place(&target->entries[first + i], source->entries[i]);
-    source->entries[i] = NULL;
+/**
+ * Make room for one more place at the end of a collection.
+ *
+ * @param struct data_entries *entries
+ *   The collection. Its size stays.
+ *
+ * @return int
+ *   0 on success; 1 without memory, and the collection is as it was then.
+ */
+static int make_room(struct data_entries *entries) {
+  struct data_entry **places = allocator_make_room(entries->entries, (size_t)entries->size, &entries->capacity, sizeof(*places));
+  if (places == NULL) {
+    return 1;
   }
+  entries->entries = places;
+  return 0;
+}
+
+/**
+ * Destroy an entry that a collection doesn't take, and say why.
+ *
+ * @param struct data_entry *entry
+ *   The entry, or NULL.
+ * @param int reason
+ *   The reason, a value of errno.
+ *
+ * @return int
+ *   1, with the reason in errno.
+ */
+static int refuse_entry(struct data_entry *entry, int reason) {
+  data_entry_destroy(entry);
+
+  // The function that destroys a value can be the program's own and change errno, so it comes last.
+  errno = reason;
+  return 1;
+}
+
+/** {@inheritdoc} */
+int data_entries_add(struct data_entries *entries, struct data_entry *entry) {
+  if (entry != NULL && entry->collection != NULL) {
+    errno = EINVAL;
+    return 1;
+  }
+  if (entries == NULL) {
+    return refuse_entry(entry, EINVAL);
+  }
+  if (entries->size == INT_MAX) {
+    return refuse_entry(entry, ERANGE);
+  }
+  if (entry == NULL || make_room(entries) != 0) {
+    return refuse_entry(entry, ENOMEM);
+  }
+  fill_place(entries, entries->size, entry);
+  entries->size++;
+  return 0;
 }
 
 /** {@inheritdoc} */
