@@ -402,7 +402,7 @@ To go through the windows in a random order, shuffle their places with
 
 ```c
 num_fill_places(order, count);
-enum prng_status shuffle_status = prng_shuffle(&prng, order, count, sizeof(order[0]));
+enum prng_status shuffle_status = prng_shuffle_sizes(&prng, order, count);
 ```
 
 ### Compiling

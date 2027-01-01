@@ -23,7 +23,7 @@
  * the length 4 has the windows 0 to 1, 2 to 5 and 6 to 9.
  *
  * To go through the windows in a random order, fill an array with num_fill_places() of libnum, and
- * hand it to prng_shuffle() of libprng. Nothing here needs memory.
+ * hand it to prng_shuffle_sizes() of libprng. Nothing here needs memory.
  */
 
 #ifndef DATASET_WINDOWS_H
