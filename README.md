@@ -37,9 +37,9 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.1) or later | gives the memory, and lets your program replace where it comes from |
 | [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [5.1.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v5.1.0) or later | gives the vectors |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.4.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.4.0) or later | writes numbers as texts |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.0) or later | writes numbers as texts |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libdataset doesn't need them:
@@ -47,7 +47,7 @@ that uses libdataset doesn't need them:
 | Library | Version | What it does here |
 |---|---|---|
 | [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | has the loops over arrays of numbers |
-| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.2](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.2) or later | finds the control characters of a text; libstr uses it too |
+| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.1.0](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.1.0) or later | gives a text without its control characters; libstr uses it too |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
 [libprng](https://github.com/adrian-tech-enthusiast/libprng), and `.github/build.sh` fetches them.

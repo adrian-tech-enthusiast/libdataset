@@ -18,6 +18,7 @@
  * @brief One value: to read it, and to write it as text.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <matrixmath.h>
@@ -25,10 +26,10 @@
 #include "objects.h"
 
 /**
- * The most bytes of a text that are written at once. The precision of fprintf() is an int, so a
- * text of any length needs a limit.
+ * How many bytes of a text go to the stream at once. In a program with threads, each call for the
+ * stream waits for its lock, so a call for every byte would take about 20 times as long.
  */
-#define LONGEST_PIECE 4096
+#define PIECE_SIZE 1024
 
 /** {@inheritdoc} */
 const int* data_entry_int(const struct data_entry *entry) {
@@ -63,23 +64,6 @@ const void* data_entry_bytes(const struct data_entry *entry, size_t size) {
 }
 
 /**
- * Count the bytes at the start of a text before its first control character.
- *
- * @param const char *text
- *   The text.
- *
- * @return size_t
- *   The number of bytes, at most LONGEST_PIECE.
- */
-static size_t measure_piece(const char *text) {
-  size_t length = 0;
-  while (length < LONGEST_PIECE && text[length] != '\0' && utf8_measure_control(&text[length]) == 0) {
-    length++;
-  }
-  return length;
-}
-
-/**
  * Write a text between single quotes, with one space for each control character: a line break would
  * make two lines of a row, and an escape sequence would reach the terminal.
  *
@@ -88,24 +72,29 @@ static size_t measure_piece(const char *text) {
  * @param FILE *stream
  *   The stream.
  *
- * @return int
- *   What the last fprintf() gave: a negative number when the stream didn't take all of it.
+ * @return bool
+ *   true when the stream took all of it.
  */
-static int write_quoted_text(const char *text, FILE *stream) {
+static bool write_quoted_text(const char *text, FILE *stream) {
+  char piece[PIECE_SIZE];
+  piece[0] = '\'';
+  size_t length = 1;
   const char *rest = text;
-  const char *opening = "'";
-  int result = 0;
-  do {
-    size_t length = measure_piece(rest);
-    size_t control_length = utf8_measure_control(&rest[length]);
-    const char *later = &rest[length + control_length];
-    const char *space = (control_length > 0) ? " " : "";
-    const char *closing = (*later == '\0') ? "'" : "";
-    result = fprintf(stream, "%s%.*s%s%s", opening, (int)length, rest, space, closing);
-    opening = "";
-    rest = later;
-  } while (result >= 0 && *rest != '\0');
-  return result;
+  while (*rest != '\0') {
+    piece[length] = utf8_take_clean_byte(&rest);
+    length++;
+    if (length == PIECE_SIZE) {
+      if (fprintf(stream, "%.*s", (int)length, piece) < 0) {
+        return false;
+      }
+      length = 0;
+    }
+  }
+
+  // A full piece was written above, so the closing quote has room.
+  piece[length] = '\'';
+  length++;
+  return fprintf(stream, "%.*s", (int)length, piece) >= 0;
 }
 
 /** {@inheritdoc} */
@@ -117,13 +106,13 @@ enum dataset_status data_entry_write_text(const struct data_entry *entry, FILE *
     enum matrix_status vector_status = vector_write_text(&entry->vector, stream);
     return (vector_status == MATRIX_OK) ? DATASET_OK : DATASET_WRITE_FAILED;
   }
-  int length = 0;
+  bool is_written = false;
   if (entry->type == DATA_ENTRY_INT) {
-    length = fprintf(stream, "%d", entry->number);
+    is_written = (fprintf(stream, "%d", entry->number) >= 0);
   } else if (entry->type == DATA_ENTRY_TEXT) {
-    length = write_quoted_text(entry->address, stream);
+    is_written = write_quoted_text(entry->address, stream);
   } else {
-    length = fprintf(stream, "<%zu bytes>", entry->size);
+    is_written = (fprintf(stream, "<%zu bytes>", entry->size) >= 0);
   }
-  return (length < 0) ? DATASET_WRITE_FAILED : DATASET_OK;
+  return is_written ? DATASET_OK : DATASET_WRITE_FAILED;
 }

@@ -32,12 +32,22 @@
 /**
  * The room for the texts here on a disk that fills up, which is longer than each of them.
  */
-#define DISK_BUFFER_SIZE 1024
+#define DISK_BUFFER_SIZE 4096
 
 /**
  * The length of a text that is written in more than one step.
  */
 #define LONG_TEXT_LENGTH 10000
+
+/**
+ * How many bytes of a text the library writes at once.
+ */
+#define PIECE_SIZE 1024
+
+/**
+ * The length of a text that needs three pieces, for disks that fill up.
+ */
+#define THREE_PIECES_LENGTH 2500
 
 /**
  * The line before and behind the rows of a dataset.
@@ -206,36 +216,76 @@ static size_t check_full_disks(const struct text_case *test) {
 /**
  * Check a text that is written in more than one step, with a line break in it.
  *
+ * @param size_t length
+ *   The length of the text, at most LONG_TEXT_LENGTH.
  * @param size_t place
  *   The index of the line break.
+ * @param const char *name
+ *   What the text is, for the line of the check. The number behind it is the place.
  *
  * @return size_t
  *   The number of failures.
  */
-static size_t check_long_text(size_t place) {
+static size_t check_long_text(size_t length, size_t place, const char *name) {
   static char text[LONG_TEXT_LENGTH + 1];
   static char expected[LONG_TEXT_LENGTH + 3];
-  memset(text, 'x', LONG_TEXT_LENGTH);
+  memset(text, 'x', length);
+  text[length] = '\0';
   text[place] = '\n';
 
   // The same letters between two quotes, with a space.
-  memset(expected, 'x', LONG_TEXT_LENGTH + 2);
+  memset(expected, 'x', length + 2);
   expected[0] = '\'';
   expected[place + 1] = ' ';
-  expected[LONG_TEXT_LENGTH + 1] = '\'';
+  expected[length + 1] = '\'';
+  expected[length + 2] = '\0';
   struct data_row *row = data_row_create();
   struct data_entries *inputs = data_row_get_inputs(row);
   data_entries_add_text(inputs, text);
   const struct data_entry *entry = data_entries_at(inputs, 0);
   FILE *stream = unit_test_open_text("");
   enum dataset_status status = data_entry_write_text(entry, stream);
-  unit_test_begin_numbered_case("a long text with a line break at place", place);
+  unit_test_begin_numbered_case(name, place);
   size_t failure_count = unit_test_report("data_entry_write_text()", "takes it", status == DATASET_OK);
   failure_count += unit_test_stream_text("the text", stream, expected);
   unit_test_end_case();
   fclose(stream);
   data_row_destroy(&row);
   return failure_count;
+}
+
+/**
+ * Check a text of three pieces on disks that fill up at each place of it.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_long_text_on_full_disks(void) {
+  char text[THREE_PIECES_LENGTH + 1];
+  memset(text, 'x', THREE_PIECES_LENGTH);
+  text[THREE_PIECES_LENGTH] = '\0';
+  struct data_row *row = data_row_create();
+  struct data_entries *inputs = data_row_get_inputs(row);
+  data_entries_add_text(inputs, text);
+  const struct data_entry *entry = data_entries_at(inputs, 0);
+
+  // The two quotes are two bytes more.
+  size_t written_length = THREE_PIECES_LENGTH + 2;
+  size_t right_count = 0;
+  for (size_t room = 0; room <= written_length; room++) {
+    char buffer[DISK_BUFFER_SIZE] = "";
+    FILE *disk = unit_test_open_nearly_full_disk(buffer, sizeof(buffer), room);
+    if (disk == NULL) {
+      data_row_destroy(&row);
+      return unit_test_report("a text of three pieces", "gets a disk that fills up", false);
+    }
+    enum dataset_status status = data_entry_write_text(entry, disk);
+    enum dataset_status expected_status = (room < written_length) ? DATASET_WRITE_FAILED : DATASET_OK;
+    right_count += (status == expected_status);
+    (void)fclose(disk); // It fails, as every disk here does.
+  }
+  data_row_destroy(&row);
+  return unit_test_report("a text of three pieces", "tells each disk that has no room for all of it", right_count == written_length + 1);
 }
 
 /**
@@ -293,10 +343,16 @@ size_t run_text_unit_tests(void) {
     failure_count += check_full_disks(&text_cases[i]);
   }
 
-  // A text of 4,096 bytes is written in one step.
-  for (size_t place = 4094; place <= 4098; place++) {
-    failure_count += check_long_text(place);
+  // The opening quote is the first byte of the first piece, so its last one is two places before.
+  for (size_t place = PIECE_SIZE - 4; place <= PIECE_SIZE; place++) {
+    failure_count += check_long_text(LONG_TEXT_LENGTH, place, "a long text with a line break at place");
   }
+
+  // The closing quote is the last byte of a piece, or the only one of the next piece.
+  for (size_t length = PIECE_SIZE - 3; length <= PIECE_SIZE; length++) {
+    failure_count += check_long_text(length, length - 1, "a text that ends with a line break at place");
+  }
+  failure_count += check_long_text_on_full_disks();
   failure_count += unit_test_in_language("es_ES.utf8", "0,5", check_spanish_text, NULL);
   failure_count += check_refused_texts();
   return failure_count;
