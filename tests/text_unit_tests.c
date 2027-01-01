@@ -35,6 +35,11 @@
 #define DISK_BUFFER_SIZE 1024
 
 /**
+ * The length of a text that is written in more than one step.
+ */
+#define LONG_TEXT_LENGTH 10000
+
+/**
  * The line before and behind the rows of a dataset.
  */
 #define FRAME_LINE "-----------------------------------------------\n"
@@ -102,6 +107,10 @@ static const struct text_case text_cases[] = {
   {"the smallest integer", ENTRY_WRITER, "-2147483648>", "-2147483648"},
   {"a text", ENTRY_WRITER, "'12+34'>", "'12+34'"},
   {"an empty text between its quotes", ENTRY_WRITER, "''>", "''"},
+  {"a text with a line break", ENTRY_WRITER, "'12\n34'>", "'12 34'"},
+  {"a text with an escape sequence", ENTRY_WRITER, "'12\x1B" "c34'>", "'12 c34'"},
+  {"a text with a control character of two bytes", ENTRY_WRITER, "'12\xC2\x85" "34\xC3\xA9'>", "'12 34\xC3\xA9'"},
+  {"a text of control characters alone", ENTRY_WRITER, "'\t\r\x7F'>", "'   '"},
   {"a vector", ENTRY_WRITER, "[105]>", "[1.0000000000000, 0.0000000000000, 5.0000000000000]"},
   {"a vector of one value", ENTRY_WRITER, "[0]>", "[0.0000000000000]"},
   {"a byte of the test's own", ENTRY_WRITER, "#>", "<1 bytes>"},
@@ -110,6 +119,7 @@ static const struct text_case text_cases[] = {
   {"no entries", ENTRIES_WRITER, ">8", ""},
   {"three rows, the last one without inputs and outputs", DATASET_WRITER, "1 2>3;4 5>9;>", FRAME_LINE "Dataset: # rows 3.\nRow #1: Input [1, 2] - Output [3]\nRow #2: Input [4, 5] - Output [9]\nRow #3: Input [] - Output []\n" FRAME_LINE},
   {"a row of texts and a vector", DATASET_WRITER, "'12' '30'>[10]", FRAME_LINE "Dataset: # rows 1.\nRow #1: Input ['12', '30'] - Output [[1.0000000000000, 0.0000000000000]]\n" FRAME_LINE},
+  {"a row stays on its line", DATASET_WRITER, "'1\n2' 3>'4\r'", FRAME_LINE "Dataset: # rows 1.\nRow #1: Input ['1 2', 3] - Output ['4 ']\n" FRAME_LINE},
   {"no rows", DATASET_WRITER, "", FRAME_LINE "Dataset: # rows 0.\n" FRAME_LINE},
 };
 
@@ -194,6 +204,41 @@ static size_t check_full_disks(const struct text_case *test) {
 }
 
 /**
+ * Check a text that is written in more than one step, with a line break in it.
+ *
+ * @param size_t place
+ *   The index of the line break.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_long_text(size_t place) {
+  static char text[LONG_TEXT_LENGTH + 1];
+  static char expected[LONG_TEXT_LENGTH + 3];
+  memset(text, 'x', LONG_TEXT_LENGTH);
+  text[place] = '\n';
+
+  // The same letters between two quotes, with a space.
+  memset(expected, 'x', LONG_TEXT_LENGTH + 2);
+  expected[0] = '\'';
+  expected[place + 1] = ' ';
+  expected[LONG_TEXT_LENGTH + 1] = '\'';
+  struct data_row *row = data_row_create();
+  struct data_entries *inputs = data_row_get_inputs(row);
+  data_entries_add_text(inputs, text);
+  const struct data_entry *entry = data_entries_at(inputs, 0);
+  FILE *stream = unit_test_open_text("");
+  enum dataset_status status = data_entry_write_text(entry, stream);
+  unit_test_begin_numbered_case("a long text with a line break at place", place);
+  size_t failure_count = unit_test_report("data_entry_write_text()", "takes it", status == DATASET_OK);
+  failure_count += unit_test_stream_text("the text", stream, expected);
+  unit_test_end_case();
+  fclose(stream);
+  data_row_destroy(&row);
+  return failure_count;
+}
+
+/**
  * Check a vector in a language with a comma as its decimal sign.
  *
  * @param void *context
@@ -246,6 +291,11 @@ size_t run_text_unit_tests(void) {
   for (size_t i = 0; i < sizeof(text_cases) / sizeof(text_cases[0]); i++) {
     failure_count += check_text(&text_cases[i]);
     failure_count += check_full_disks(&text_cases[i]);
+  }
+
+  // A text of 4,096 bytes is written in one step.
+  for (size_t place = 4094; place <= 4098; place++) {
+    failure_count += check_long_text(place);
   }
   failure_count += unit_test_in_language("es_ES.utf8", "0,5", check_spanish_text, NULL);
   failure_count += check_refused_texts();

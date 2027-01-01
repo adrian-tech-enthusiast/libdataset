@@ -419,8 +419,9 @@ const void* data_entry_bytes(const struct data_entry *entry, size_t size);
  * Write the value of an entry: an integer as 42, a text as 'abc', a vector as
  * [0.0000000000000, 1.0000000000000], and the program's own bytes as <24 bytes>.
  *
- * A vector has 13 decimals, and its decimal sign is that of the language after setlocale(). A text
- * is written as it is: nothing marks a quote in it, as in 'it's'.
+ * A vector has 13 decimals, and its decimal sign is that of the language after setlocale(). Each
+ * control character of a text, such as a line break, is written as one space, so a row stays on its
+ * line. The rest of the text is written as it is: nothing marks a quote in it, as in 'it's'.
  *
  * @param const struct data_entry *entry
  *   The entry.
