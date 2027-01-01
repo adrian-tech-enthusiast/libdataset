@@ -15,18 +15,20 @@
 
 /**
  * @file encoders_unit_tests.h
- * @brief The tests of the three encoders.
+ * @brief The tests of the three steps from numbers to vectors.
  */
 
 #ifndef ENCODERS_UNIT_TESTS_H
 #define ENCODERS_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
- * Run the tests of the three encoders.
+ * Run the tests of the three steps from numbers to vectors.
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failures.
  */
-int run_encoders_unit_tests(void);
+size_t run_encoders_unit_tests(void);
 
 #endif // ENCODERS_UNIT_TESTS_H

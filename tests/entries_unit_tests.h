@@ -15,18 +15,20 @@
 
 /**
  * @file entries_unit_tests.h
- * @brief The tests of a collection.
+ * @brief The tests of a collection: its places, how it grows, and what its row remembers.
  */
 
 #ifndef ENTRIES_UNIT_TESTS_H
 #define ENTRIES_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
- * Run the tests of a collection.
+ * Run the tests of a collection: its places, how it grows, and what its row remembers.
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failures.
  */
-int run_entries_unit_tests(void);
+size_t run_entries_unit_tests(void);
 
 #endif // ENTRIES_UNIT_TESTS_H

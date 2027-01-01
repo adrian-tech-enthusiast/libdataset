@@ -15,20 +15,26 @@
 
 /**
  * @file objects.h
- * @brief What is inside the four types of dataset.h, and the functions that only the library's own
- *   files call: their names have _internal_.
+ * @brief What is inside an entry, a collection, a row and a dataset, and what the files of src/
+ *   share.
+ *
+ * A row has two forms. While a program builds it, its entries and their values stand in lists,
+ * which grow. When a dataset takes the row, it is packed: one block of memory has the row, its
+ * entries and all their values, and never changes again.
  */
 
 #ifndef OBJECTS_H
 #define OBJECTS_H
 
 #include <stddef.h>
+#include <allocator.h>
+#include <matrixmath.h>
 #include "../include/dataset.h"
 
 /**
- * What an entry holds.
+ * The type of a value.
  */
-enum data_entry_kind {
+enum data_entry_type {
 
   /**
    * An integer.
@@ -46,188 +52,316 @@ enum data_entry_kind {
   DATA_ENTRY_VECTOR,
 
   /**
-   * A value of the program's own.
+   * Bytes of the program.
    */
-  DATA_ENTRY_OWN,
+  DATA_ENTRY_BYTES,
 };
 
 /**
- * One value of a dataset.
+ * One value.
  */
 struct data_entry {
 
   /**
-   * What the value is.
+   * The type of the value.
    *
-   * @var enum data_entry_kind kind.
+   * @var enum data_entry_type type.
    */
-  enum data_entry_kind kind;
+  enum data_entry_type type;
 
   /**
-   * The index of its place in the collection that has it; it says nothing without one.
+   * The value of an integer, and 0 for every other type.
    *
-   * @var int index.
+   * @var int number.
    */
-  int index;
+  int number;
 
   /**
-   * The collection that has it; NULL without one.
+   * The bytes of the value behind the address; 0 for an integer, which has none there.
    *
-   * @var struct data_entries *collection.
+   * @var size_t size.
    */
-  struct data_entries *collection;
+  size_t size;
 
   /**
-   * The value, never NULL.
+   * The value of every other type, or NULL for an integer.
    *
-   * @var void *value.
+   * @var void *address.
    */
-  void *value;
+  void *address;
 
   /**
-   * The function that destroys the value, never NULL.
+   * The value of a vector once more, as libmatrixmath takes it; without values for every other
+   * type.
    *
-   * @var data_entry_destroy_value_function destroy_value.
+   * @var struct vector vector.
    */
-  data_entry_destroy_value_function destroy_value;
+  struct vector vector;
 };
 
 /**
- * A number of places for entries. Each collection belongs to a row, which destroys it.
+ * What a collection needs while it grows.
+ */
+struct entry_lists {
+
+  /**
+   * The entries, of the type struct data_entry.
+   *
+   * @var struct allocator_list entries.
+   */
+  struct allocator_list entries;
+
+  /**
+   * The values of the entries that have an address, one behind the other. Each one begins at an
+   * address that is right for every type, so an item of this list has as many bytes as that needs.
+   *
+   * @var struct allocator_list values.
+   */
+  struct allocator_list values;
+
+  /**
+   * Where the row remembers the first entry that it could not take; DATASET_OK while there is none.
+   * Both collections of a row have the same one.
+   *
+   * @var enum dataset_status *status.
+   */
+  enum dataset_status *status;
+};
+
+/**
+ * The entries of one side of a row.
  */
 struct data_entries {
 
   /**
-   * The number of places.
+   * The entries, or NULL for none.
    *
-   * @var int size.
+   * @var struct data_entry *items.
    */
-  int size;
+  struct data_entry *items;
 
   /**
-   * How many places have room in the array: 0 when there is no array.
+   * How many there are.
    *
-   * @var size_t capacity.
+   * @var size_t count.
    */
-  size_t capacity;
+  size_t count;
 
   /**
-   * The places; NULL when none has room. An empty one is NULL. The array can move when a place is
-   * added, so nothing keeps an address in it.
+   * The lists that the entries stand in while the row is built; NULL for a row of a dataset.
    *
-   * @var struct data_entry **entries.
+   * @var struct entry_lists *lists.
    */
-  struct data_entry **entries;
+  struct entry_lists *lists;
 };
 
 /**
- * A row, alone or in a dataset.
+ * A row.
  */
 struct data_row {
 
   /**
-   * The inputs, never NULL.
+   * The inputs.
    *
-   * @var struct data_entries *inputs.
+   * @var struct data_entries inputs.
    */
-  struct data_entries *inputs;
+  struct data_entries inputs;
 
   /**
-   * The outputs, never NULL.
+   * The outputs.
    *
-   * @var struct data_entries *outputs.
+   * @var struct data_entries outputs.
    */
-  struct data_entries *outputs;
-
-  /**
-   * The dataset that has the row; NULL without one.
-   *
-   * @var struct dataset *dataset.
-   */
-  struct dataset *dataset;
-
-  /**
-   * The row before it, or NULL.
-   *
-   * @var struct data_row *previous.
-   */
-  struct data_row *previous;
-
-  /**
-   * The row after it, or NULL.
-   *
-   * @var struct data_row *next.
-   */
-  struct data_row *next;
+  struct data_entries outputs;
 };
 
 /**
- * The rows, as a list.
+ * A row that is built, with what it needs for that. It never moves, because its parts have the
+ * addresses of each other.
+ */
+struct built_row {
+
+  /**
+   * The row that the program sees. It is the first field, so both have the same address.
+   *
+   * @var struct data_row row.
+   */
+  struct data_row row;
+
+  /**
+   * The lists of the inputs.
+   *
+   * @var struct entry_lists input_lists.
+   */
+  struct entry_lists input_lists;
+
+  /**
+   * The lists of the outputs.
+   *
+   * @var struct entry_lists output_lists.
+   */
+  struct entry_lists output_lists;
+
+  /**
+   * What the row remembers of an entry that it could not take.
+   *
+   * @var enum dataset_status status.
+   */
+  enum dataset_status status;
+};
+
+/**
+ * The rows.
  */
 struct dataset {
 
   /**
+   * The addresses of the rows, of the type struct data_row *. After a row is removed, the list has
+   * more places than there are rows, and the next rows take them.
+   *
+   * @var struct allocator_list rows.
+   */
+  struct allocator_list rows;
+
+  /**
    * The number of rows.
    *
-   * @var int size.
+   * @var size_t row_count.
    */
-  int size;
+  size_t row_count;
 
   /**
-   * The first row, or NULL.
+   * The number of classes that the integers stand for; 0 when nobody said one.
    *
-   * @var struct data_row *first.
+   * @var size_t class_count.
    */
-  struct data_row *first;
+  size_t class_count;
 
   /**
-   * The last row, or NULL.
+   * The row that the library builds itself, before it is packed. It keeps its memory for the next
+   * one.
    *
-   * @var struct data_row *last.
+   * @var struct built_row draft.
    */
-  struct data_row *last;
+  struct built_row draft;
 };
 
 /**
- * Create an entry that takes a value over.
- *
- * @param enum data_entry_kind kind
- *   What the value is.
- * @param void *value
- *   The value, or NULL when it couldn't be created. It is destroyed when there is no entry.
- * @param data_entry_destroy_value_function destroy_value
- *   The function that destroys it.
- *
- * @return struct data_entry*
- *   The entry. NULL when the value is NULL or the memory is missing.
- */
-struct data_entry* data_internal_entry_wrap(enum data_entry_kind kind, void *value, data_entry_destroy_value_function destroy_value);
-
-/**
- * Create a collection whose places are all empty.
- *
- * @param int size
- *   The number of places, 0 or more.
- *
- * @return struct data_entries*
- *   The collection, or NULL without memory.
- */
-struct data_entries* data_internal_entries_create(int size);
-
-/**
- * Destroy a collection and its entries.
+ * Start a collection without entries.
  *
  * @param struct data_entries *entries
- *   The collection; NULL does nothing.
+ *   The collection.
+ * @param struct entry_lists *lists
+ *   Its lists, which are started too.
+ * @param enum dataset_status *status
+ *   Where its row remembers an entry that it could not take.
  */
-void data_internal_entries_destroy(struct data_entries *entries);
+void data_internal_start_entries(struct data_entries *entries, struct entry_lists *lists, enum dataset_status *status);
 
 /**
- * Take a row out of its dataset, and join the rows beside it.
+ * Take all entries out of a collection that is built, and keep its memory for the next ones.
+ *
+ * @param struct data_entries *entries
+ *   The collection.
+ */
+void data_internal_clear_entries(struct data_entries *entries);
+
+/**
+ * Free the lists of a collection that is built.
+ *
+ * @param struct data_entries *entries
+ *   The collection.
+ */
+void data_internal_free_entries(struct data_entries *entries);
+
+/**
+ * Add a vector to a collection, and give the place of its values to the caller, who writes them.
+ *
+ * @param struct data_entries *entries
+ *   The collection, or NULL.
+ * @param size_t count
+ *   The number of values, at least 1.
+ *
+ * @return double*
+ *   The place of the values. NULL when the row can't take the entry, which it remembers then.
+ */
+double* data_internal_add_empty_vector(struct data_entries *entries, size_t count);
+
+/**
+ * Tell how many bytes a packed collection needs.
+ *
+ * @param const struct data_entries *entries
+ *   The collection, which is built.
+ *
+ * @return size_t
+ *   The number of bytes. What stands behind them begins at an address that is right for every type.
+ *   SIZE_MAX when the number is too large for a size_t.
+ */
+size_t data_internal_measure_entries(const struct data_entries *entries);
+
+/**
+ * Pack a collection: copy its entries, and their values behind them.
+ *
+ * @param const struct data_entries *entries
+ *   The collection, which is built.
+ * @param unsigned char *place
+ *   The place for it, which has as many bytes as data_internal_measure_entries() says, at an
+ *   address that is right for every type.
+ *
+ * @return struct data_entries
+ *   The packed collection.
+ */
+struct data_entries data_internal_pack_entries(const struct data_entries *entries, unsigned char *place);
+
+/**
+ * Start a row without entries.
+ *
+ * @param struct built_row *built
+ *   The row.
+ */
+void data_internal_start_row(struct built_row *built);
+
+/**
+ * Take all entries out of a row that is built, also what it remembers, and keep its memory for the
+ * next ones.
+ *
+ * @param struct built_row *built
+ *   The row.
+ */
+void data_internal_clear_row(struct built_row *built);
+
+/**
+ * Free the lists of a row that is built.
  *
  * @param struct data_row *row
- *   The row, which a dataset has. Its own fields still name its neighbors afterwards.
+ *   The row.
  */
-void dataset_internal_remove_row(struct data_row *row);
+void data_internal_free_row_lists(struct data_row *row);
+
+/**
+ * Pack a row into one block of memory.
+ *
+ * @param const struct data_row *row
+ *   The row, which is built. It stays as it is.
+ * @param struct data_row **packed_out
+ *   Receives the packed row, for allocator_free(), or NULL after a refusal.
+ *
+ * @return enum dataset_status
+ *   DATASET_OK, what the row remembers of an entry that it could not take, or DATASET_NO_MEMORY.
+ */
+enum dataset_status data_internal_pack_row(const struct data_row *row, struct data_row **packed_out);
+
+/**
+ * Pack the draft of a dataset, and add it as its last row. The draft is empty afterwards, also
+ * after a refusal.
+ *
+ * @param struct dataset *data
+ *   The dataset.
+ *
+ * @return enum dataset_status
+ *   DATASET_OK, what the draft remembers of an entry that it could not take, or DATASET_NO_MEMORY.
+ *   After a refusal the dataset has the rows that it had.
+ */
+enum dataset_status dataset_internal_add_draft(struct dataset *data);
 
 #endif // OBJECTS_H

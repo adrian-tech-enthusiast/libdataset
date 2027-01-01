@@ -2,6 +2,87 @@
 
 What a program has to change for each new major version of libdataset, with the newest first.
 
+## From version 4 to version 5
+
+The texts, the tokens and the vectors are the same as before, byte for byte. The compiler reports
+each use of a name that is gone, and each call with other arguments.
+
+**An entry has a copy of its value now.** So a program never creates an entry, hands it over or
+destroys it. It adds values to a collection. The one thing that it still hands over is a whole row,
+with the address of its pointer, which is NULL afterwards.
+
+### Look at these first
+
+The compiler doesn't find these three:
+
+- **A comparison with 1.** A function that refused a call gave 1 for every reason. Now it says which
+  one it was, so `status == 1` finds only some of the refusals. A comparison with 0 is still right,
+  because `DATASET_OK` is 0.
+- **A character that stands in an alphabet twice** is refused. Version 4 took its first place, and
+  the second one was a class that no text ever got. Leave the second one out. Each character behind
+  it gets a token that is smaller by 1 then, so a model that learned from the old tokens needs the
+  old alphabet: put a byte there that no text has.
+- **`errno`** is no answer any more. The status says it.
+
+### A dataset and its rows
+
+| Version 4 | Version 5 |
+|---|---|
+| `dataset_destroy(data)`, `data_row_destroy(row)` | `dataset_destroy(&data)`, `data_row_destroy(&row)` |
+| `dataset_size(data)` | `dataset_count_rows(data)`, a `size_t` |
+| `dataset_first_row(data)`, and `data_row_next(row)` from there | `dataset_row_at(data, index)`, with an index from 0 |
+| `dataset_last_row(data)`, `data_row_previous(row)` | `dataset_row_at(data, index)` too |
+| `data_row_destroy(row)` for a row of a dataset | `dataset_remove_row(data, index)` |
+| `data_row_create(2, 1)` | `data_row_create()`: a row gets its places with its entries |
+| `dataset_add_row(data, row)` | `dataset_add_row(data, &row)` |
+| `data_row_inputs(row)`, `data_row_outputs(row)` to fill them | `data_row_get_inputs(row)`, `data_row_get_outputs(row)` |
+| the same two to read them | `data_row_view_inputs(row)`, `data_row_view_outputs(row)` |
+| a change of a row that a dataset has | build a new row: a row of a dataset never changes |
+
+A row of integers or of texts takes one call, `dataset_add_ints()` or `dataset_add_texts()`:
+
+```c
+enum dataset_status status = dataset_add_ints(additions, (int[]) {12, 30}, 2, (int[]) {42}, 1);
+```
+
+### Entries
+
+| Version 4 | Version 5 |
+|---|---|
+| `data_entry_create_int(7)`, and `data_entries_set()` or `data_entries_add()` | `data_entries_add_int(entries, 7)` |
+| `data_entry_create_text(text)`, and one of the two | `data_entries_add_text(entries, text)` |
+| `data_entry_create_vector(vector)`, and one of the two | `data_entries_add_vector(entries, vector->items, vector->count)`, and `vector_destroy(&vector)`: it stays yours |
+| `data_entry_create(value, NULL)`, and one of the two | `data_entries_add_bytes(entries, value, size)`, and `allocator_free(value)`: it stays yours |
+| `data_entry_create(value, destroy)` for a value with memory of its own | keep the value, add its pointer with `data_entries_add_bytes(entries, &value, sizeof(value))`, and destroy it after the dataset |
+| `data_entry_value(entry)` | `data_entry_bytes(entry, size)`, which gives NULL for another size |
+| `data_entries_size(entries)`, `data_entries_get(entries, i)` | `data_entries_count(entries)`, `data_entries_at(entries, i)` |
+| `data_entry_destroy(entry)`, and empty places | nothing: a collection has no empty places |
+
+The calls that add an entry give no status. A row remembers the first entry that it could not take,
+and `dataset_add_row()` refuses it with the reason.
+
+### The steps
+
+| Version 4 | Version 5 |
+|---|---|
+| `#include <dataset.h>` | `#include <dataset_encoders.h>`, which includes it |
+| `texts = dataset_numbers_to_texts(numbers)` | `status = dataset_numbers_to_texts(numbers, &texts)` |
+| `tokens = dataset_texts_to_tokens(texts, alphabet, size)` | `status = dataset_texts_to_tokens(texts, alphabet, &tokens)`, with all characters of the alphabet |
+| `vectors = dataset_tokens_to_vectors(tokens, size)` | `status = dataset_tokens_to_vectors(tokens, &vectors)`: the tokens know the size |
+| the same for tokens of your own | `dataset_set_class_count(tokens, size)` before it |
+| `encoded = dataset_encode(raw, encode_entry, context)` | `status = dataset_encode(raw, encode_entry, context, &encoded)` |
+| `int encode_entry(...)`, which gives 0, or 1 with the reason in `errno` | `enum dataset_status encode_entry(...)`, which gives `DATASET_OK`, or the reason. `DATASET_CALLBACK_FAILED` is for a reason of your own |
+
+### Writing
+
+| Version 4 | Version 5 |
+|---|---|
+| `dataset_print(data, data_entry_print)` | `dataset_write_text(data, stdout)` |
+| `data_entries_print(entries, data_entry_print)` | `data_entries_write_text(entries, stdout)` |
+| `data_entry_print(entry)` | `data_entry_write_text(entry, stdout)` |
+| a print function of your own | a loop over the rows with your function. An entry with bytes of yours is written as `<24 bytes>` |
+| `ferror(stdout)` after it | the status `DATASET_WRITE_FAILED` |
+
 ## From version 3 to version 4
 
 Only a program with an encoder of its own changes, and the compiler finds each place. The library

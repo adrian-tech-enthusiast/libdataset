@@ -15,18 +15,20 @@
 
 /**
  * @file encode_unit_tests.h
- * @brief The tests of a program's own encoder.
+ * @brief The tests of dataset_encode() with functions of the test's own, and with threads.
  */
 
 #ifndef ENCODE_UNIT_TESTS_H
 #define ENCODE_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
- * Run the tests of a program's own encoder.
+ * Run the tests of dataset_encode() with functions of the test's own, and with threads.
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failures.
  */
-int run_encode_unit_tests(void);
+size_t run_encode_unit_tests(void);
 
 #endif // ENCODE_UNIT_TESTS_H

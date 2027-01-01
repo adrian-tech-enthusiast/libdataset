@@ -15,75 +15,121 @@
 
 /**
  * @file row.c
- * @brief A row: its inputs, its outputs, and the way to the rows beside it. A program creates it
- *   for its dataset, and encode.c for a new one.
+ * @brief A row: its two collections, and the way from one that is built to one that is packed.
  */
 
 #include <stddef.h>
 #include <allocator.h>
+#include <num_size.h>
 #include "objects.h"
 
 /** {@inheritdoc} */
-struct data_row* data_row_create(int input_count, int output_count) {
-  // As a size_t, a negative number would be huge, and only luck would let the allocation fail.
-  if (input_count < 0 || output_count < 0) {
-    return NULL;
-  }
-  struct data_row *row = allocator_allocate(1, sizeof(*row));
-  if (row == NULL) {
-    return NULL;
-  }
-  *row = (struct data_row){.inputs = NULL, .outputs = NULL, .dataset = NULL, .previous = NULL, .next = NULL};
-  row->inputs = data_internal_entries_create(input_count);
-  row->outputs = data_internal_entries_create(output_count);
-  if (row->inputs == NULL || row->outputs == NULL) {
-    data_row_destroy(row);
-    return NULL;
-  }
-  return row;
+void data_internal_start_row(struct built_row *built) {
+  built->status = DATASET_OK;
+  data_internal_start_entries(&built->row.inputs, &built->input_lists, &built->status);
+  data_internal_start_entries(&built->row.outputs, &built->output_lists, &built->status);
 }
 
 /** {@inheritdoc} */
-struct data_entries* data_row_inputs(const struct data_row *row) {
-  if (row == NULL) {
-    return NULL;
-  }
-  return row->inputs;
+void data_internal_clear_row(struct built_row *built) {
+  built->status = DATASET_OK;
+  data_internal_clear_entries(&built->row.inputs);
+  data_internal_clear_entries(&built->row.outputs);
 }
 
 /** {@inheritdoc} */
-struct data_entries* data_row_outputs(const struct data_row *row) {
-  if (row == NULL) {
-    return NULL;
-  }
-  return row->outputs;
+void data_internal_free_row_lists(struct data_row *row) {
+  data_internal_free_entries(&row->inputs);
+  data_internal_free_entries(&row->outputs);
 }
 
 /** {@inheritdoc} */
-struct data_row* data_row_next(const struct data_row *row) {
-  if (row == NULL) {
+struct data_row* data_row_create(void) {
+  struct built_row *built = allocator_allocate(1, sizeof(*built));
+  if (built == NULL) {
     return NULL;
   }
-  return row->next;
+  data_internal_start_row(built);
+  return &built->row;
 }
 
 /** {@inheritdoc} */
-struct data_row* data_row_previous(const struct data_row *row) {
-  if (row == NULL) {
-    return NULL;
-  }
-  return row->previous;
-}
-
-/** {@inheritdoc} */
-void data_row_destroy(struct data_row *row) {
-  if (row == NULL) {
+void data_row_destroy(struct data_row **row) {
+  if (row == NULL || *row == NULL) {
     return;
   }
-  if (row->dataset != NULL) {
-    dataset_internal_remove_row(row);
+  data_internal_free_row_lists(*row);
+  allocator_free(*row);
+  *row = NULL;
+}
+
+/** {@inheritdoc} */
+struct data_entries* data_row_get_inputs(struct data_row *row) {
+  return (row == NULL) ? NULL : &row->inputs;
+}
+
+/** {@inheritdoc} */
+struct data_entries* data_row_get_outputs(struct data_row *row) {
+  return (row == NULL) ? NULL : &row->outputs;
+}
+
+/** {@inheritdoc} */
+const struct data_entries* data_row_view_inputs(const struct data_row *row) {
+  return (row == NULL) ? NULL : &row->inputs;
+}
+
+/** {@inheritdoc} */
+const struct data_entries* data_row_view_outputs(const struct data_row *row) {
+  return (row == NULL) ? NULL : &row->outputs;
+}
+
+/**
+ * Tell how many bytes a packed row needs without its entries, rounded up so that what stands behind
+ * them begins at an address that is right for every type.
+ *
+ * @return size_t
+ *   The number of bytes.
+ */
+static size_t measure_bare_row(void) {
+  size_t alignment = _Alignof(max_align_t);
+  return num_divide_up(sizeof(struct data_row), alignment) * alignment;
+}
+
+/**
+ * Tell how many bytes a row needs when it is packed.
+ *
+ * @param const struct data_row *row
+ *   The row, which is built.
+ *
+ * @return size_t
+ *   The number of bytes, or SIZE_MAX when it is too large for a size_t.
+ */
+static size_t measure_row(const struct data_row *row) {
+  size_t bare_size = measure_bare_row();
+  size_t input_size = data_internal_measure_entries(&row->inputs);
+  size_t output_size = data_internal_measure_entries(&row->outputs);
+  size_t size = allocator_size_add(bare_size, input_size);
+  return allocator_size_add(size, output_size);
+}
+
+/** {@inheritdoc} */
+enum dataset_status data_internal_pack_row(const struct data_row *row, struct data_row **packed_out) {
+  *packed_out = NULL;
+  enum dataset_status status = *row->inputs.lists->status;
+  if (status != DATASET_OK) {
+    return status;
   }
-  data_internal_entries_destroy(row->inputs);
-  data_internal_entries_destroy(row->outputs);
-  allocator_free(row);
+  size_t size = measure_row(row);
+  void *block = allocator_allocate(1, size);
+  if (block == NULL) {
+    return DATASET_NO_MEMORY;
+  }
+  struct data_row *packed = block;
+  unsigned char *place = block;
+  place += measure_bare_row();
+  packed->inputs = data_internal_pack_entries(&row->inputs, place);
+  place += data_internal_measure_entries(&row->inputs);
+  packed->outputs = data_internal_pack_entries(&row->outputs, place);
+  *packed_out = packed;
+  return DATASET_OK;
 }
