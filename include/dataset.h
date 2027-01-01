@@ -290,7 +290,9 @@ void data_entries_add_int(struct data_entries *entries, int value);
  * @param struct data_entries *entries
  *   The collection.
  * @param const char *text
- *   The text. The row remembers DATASET_BAD_ARGUMENT for NULL.
+ *   The text. The row remembers DATASET_BAD_ARGUMENT for NULL, and for a text that stands in this
+ *   collection already, because a new entry can move it. A text of the row's other collection is
+ *   right.
  */
 void data_entries_add_text(struct data_entries *entries, const char *text);
 
@@ -302,7 +304,8 @@ void data_entries_add_text(struct data_entries *entries, const char *text);
  *   The collection.
  * @param const double *values
  *   The values, which may be anything, also NaN for one that is missing. The row remembers
- *   DATASET_BAD_ARGUMENT for NULL.
+ *   DATASET_BAD_ARGUMENT for NULL, and for values that stand in this collection already, as
+ *   data_entries_add_text() says it.
  * @param size_t count
  *   How many there are. The row remembers DATASET_BAD_ARGUMENT for 0.
  */
@@ -318,7 +321,8 @@ void data_entries_add_vector(struct data_entries *entries, const double *values,
  * @param struct data_entries *entries
  *   The collection.
  * @param const void *bytes
- *   The address of the value. The row remembers DATASET_BAD_ARGUMENT for NULL.
+ *   The address of the value. The row remembers DATASET_BAD_ARGUMENT for NULL, and for a value that
+ *   stands in this collection already, as data_entries_add_text() says it.
  * @param size_t size
  *   The size of the value, such as sizeof(value). The row remembers DATASET_BAD_ARGUMENT for 0.
  */
@@ -345,8 +349,8 @@ size_t data_entries_count(const struct data_entries *entries);
  *
  * @return const struct data_entry*
  *   The entry. It and its value stay as long as the row. While a row is still built, they stay only
- *   until a call adds the next entry, so this call can't take its value from there. NULL when
- *   entries is NULL or has no such place.
+ *   until a call adds the next entry to this collection. NULL when entries is NULL or has no such
+ *   place.
  */
 const struct data_entry* data_entries_at(const struct data_entries *entries, size_t index);
 

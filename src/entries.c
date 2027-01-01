@@ -93,6 +93,30 @@ static bool takes_entries(const struct data_entries *entries) {
 }
 
 /**
+ * Tell whether an address lies in the memory of a collection. A new entry can move this memory, so
+ * the collection can't copy a value from there.
+ *
+ * @param const struct data_entries *entries
+ *   The collection.
+ * @param const void *address
+ *   The first byte of a value. Its size doesn't matter: a value that begins outside of a block of
+ *   memory never reaches into it.
+ *
+ * @return bool
+ *   true when it does, also at a place that no entry uses now.
+ */
+static bool has_address(const struct data_entries *entries, const void *address) {
+  const struct allocator_list *items = &entries->lists->entries;
+  const struct allocator_list *values = &entries->lists->values;
+  const struct allocator_block blocks[] = {
+    allocator_read_items(address, 1, 1),
+    allocator_written_items(items->items, items->capacity, items->item_size),
+    allocator_written_items(values->items, values->capacity, values->item_size),
+  };
+  return !allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
+}
+
+/**
  * Add the place for a value to a collection.
  *
  * @param struct data_entries *entries
@@ -175,12 +199,13 @@ void data_entries_add_int(struct data_entries *entries, int value) {
  * @param enum data_entry_type type
  *   The type of the value.
  * @param const void *bytes
- *   The bytes. The row remembers DATASET_BAD_ARGUMENT for NULL.
+ *   The bytes. The row remembers DATASET_BAD_ARGUMENT for NULL, and for bytes in the memory of the
+ *   collection.
  * @param size_t size
  *   How many there are. The row remembers DATASET_BAD_ARGUMENT for 0.
  */
 static void add_copy(struct data_entries *entries, enum data_entry_type type, const void *bytes, size_t size) {
-  if (bytes == NULL || size == 0) {
+  if (bytes == NULL || size == 0 || has_address(entries, bytes)) {
     *entries->lists->status = DATASET_BAD_ARGUMENT;
     return;
   }
@@ -226,7 +251,7 @@ void data_entries_add_vector(struct data_entries *entries, const double *values,
   if (!takes_entries(entries)) {
     return;
   }
-  if (values == NULL || count == 0) {
+  if (values == NULL || count == 0 || has_address(entries, values)) {
     *entries->lists->status = DATASET_BAD_ARGUMENT;
     return;
   }

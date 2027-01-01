@@ -374,10 +374,158 @@ static size_t check_refusals(void) {
   return failure_count;
 }
 
+/**
+ * A value that stands in a collection.
+ */
+struct standing_case {
+
+  /**
+   * What the value is.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * Adds the value of one collection to another one.
+   *
+   * @var void (*add)(struct data_entries *target, const struct data_entries *source).
+   */
+  void (*add)(struct data_entries *target, const struct data_entries *source);
+
+  /**
+   * The other collection of the row with this value at its end.
+   *
+   * @var const char *expected.
+   */
+  const char *expected;
+};
+
+/**
+ * Add the text of a collection to another one.
+ *
+ * @param struct data_entries *target
+ *   The collection that gets it.
+ * @param const struct data_entries *source
+ *   The collection that has it at the place 0.
+ */
+static void add_standing_text(struct data_entries *target, const struct data_entries *source) {
+  const struct data_entry *entry = data_entries_at(source, 0);
+  const char *text = data_entry_text(entry);
+  data_entries_add_text(target, text);
+}
+
+/**
+ * Add the end of the text of a collection to another one.
+ *
+ * @param struct data_entries *target
+ *   The collection that gets it.
+ * @param const struct data_entries *source
+ *   The collection that has the text "ab" at the place 0.
+ */
+static void add_standing_end(struct data_entries *target, const struct data_entries *source) {
+  const struct data_entry *entry = data_entries_at(source, 0);
+  const char *text = data_entry_text(entry);
+  data_entries_add_text(target, &text[1]);
+}
+
+/**
+ * Add the vector of a collection to another one.
+ *
+ * @param struct data_entries *target
+ *   The collection that gets it.
+ * @param const struct data_entries *source
+ *   The collection that has it at the place 1.
+ */
+static void add_standing_vector(struct data_entries *target, const struct data_entries *source) {
+  const struct data_entry *entry = data_entries_at(source, 1);
+  const struct vector *vector = data_entry_vector(entry);
+  data_entries_add_vector(target, vector->items, vector->count);
+}
+
+/**
+ * Add the byte of a collection to another one.
+ *
+ * @param struct data_entries *target
+ *   The collection that gets it.
+ * @param const struct data_entries *source
+ *   The collection that has it at the place 2.
+ */
+static void add_standing_byte(struct data_entries *target, const struct data_entries *source) {
+  const struct data_entry *entry = data_entries_at(source, 2);
+  const void *byte = data_entry_bytes(entry, 1);
+  data_entries_add_bytes(target, byte, 1);
+}
+
+/**
+ * Check a value that stands in a collection: this collection refuses it, and the other one of the
+ * row takes it.
+ *
+ * @param const struct standing_case *test
+ *   The case.
+ * @param bool is_same
+ *   true to add it to the collection that has it.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_standing_value(const struct standing_case *test, bool is_same) {
+  char name[TEXT_SIZE];
+  (void)snprintf(name, sizeof(name), "%s of the %s collection", test->name, is_same ? "same" : "other"); // Each name fits.
+  unit_test_begin_case(name);
+  struct dataset *data = dataset_create();
+  struct data_row *row = data_row_create();
+  struct data_entries *inputs = data_row_get_inputs(row);
+  struct data_entries *outputs = data_row_get_outputs(row);
+  data_entries_add_text(inputs, "ab");
+  data_entries_add_vector(inputs, (double[]) {1.0, 2.0}, 2);
+  data_entries_add_bytes(inputs, "#", 1);
+  data_entries_add_int(outputs, 7);
+  test->add(is_same ? inputs : outputs, inputs);
+  size_t failure_count = notation_check_entries("the inputs", inputs, "'ab' [12] #");
+  failure_count += notation_check_entries("the outputs", outputs, is_same ? "7" : test->expected);
+  enum dataset_status status = dataset_add_row(data, &row);
+  failure_count += unit_test_report("dataset_add_row()", "gives the right status", status == (is_same ? DATASET_BAD_ARGUMENT : DATASET_OK));
+  dataset_destroy(&data);
+  unit_test_end_case();
+  return failure_count;
+}
+
+/**
+ * Check the values that stand in a collection, and the memory of its entries.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_standing_values(void) {
+  static const struct standing_case cases[] = {
+    {"the text", add_standing_text, "7 'ab'"},
+    {"the end of the text", add_standing_end, "7 'b'"},
+    {"the vector", add_standing_vector, "7 [12]"},
+    {"the byte", add_standing_byte, "7 #"},
+  };
+  size_t failure_count = 0;
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    failure_count += check_standing_value(&cases[i], true);
+    failure_count += check_standing_value(&cases[i], false);
+  }
+  struct dataset *data = dataset_create();
+  struct data_row *row = data_row_create();
+  struct data_entries *inputs = data_row_get_inputs(row);
+  data_entries_add_int(inputs, 7);
+  const struct data_entry *entry = data_entries_at(inputs, 0);
+  data_entries_add_bytes(inputs, entry, 1);
+  enum dataset_status status = dataset_add_row(data, &row);
+  failure_count += unit_test_report("a byte of an entry itself", "is refused by its collection", status == DATASET_BAD_ARGUMENT);
+  dataset_destroy(&data);
+  return failure_count;
+}
+
 /** {@inheritdoc} */
 size_t run_entries_unit_tests(void) {
   size_t failure_count = check_places();
   failure_count += check_growth();
   failure_count += check_refusals();
+  failure_count += check_standing_values();
   return failure_count;
 }

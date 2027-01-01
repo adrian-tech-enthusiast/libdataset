@@ -26,7 +26,7 @@ const char* dataset_status_text(enum dataset_status status) {
     case DATASET_OK:
       return "It worked.";
     case DATASET_BAD_ARGUMENT:
-      return "The call is wrong: something is missing, there is no such row, an entry has another type, or an alphabet has a character twice.";
+      return "The call is wrong: something is missing, there is no such row, an entry has another type, a value already stands in the collection that gets it, or an alphabet has a character twice.";
     case DATASET_NO_MEMORY:
       return "There is not enough memory.";
     case DATASET_NOT_FINITE:

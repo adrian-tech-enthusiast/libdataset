@@ -290,6 +290,46 @@ static size_t check_earlier_entries(void) {
 }
 
 /**
+ * Add a text to the first row, and keep its address. Each later row gets the text from there.
+ *
+ * @param const struct data_entry *entry
+ *   Not used.
+ * @param struct data_entries *encoded
+ *   The collection of the new row.
+ * @param void *context
+ *   The address, a const char **, which is NULL before the first row.
+ *
+ * @return enum dataset_status
+ *   DATASET_OK.
+ */
+static enum dataset_status keep_address(const struct data_entry *entry, struct data_entries *encoded, void *context) {
+  (void)entry;
+  const char **kept_text = context;
+  data_entries_add_text(encoded, (*kept_text == NULL) ? "ab" : *kept_text);
+  const struct data_entry *first_entry = data_entries_at(encoded, 0);
+  *kept_text = data_entry_text(first_entry);
+  return DATASET_OK;
+}
+
+/**
+ * Check a function that keeps the address of a text from one row to the next one. The library
+ * builds all rows in the same memory, so the new row would copy the text from its own place.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_kept_address(void) {
+  struct dataset *raw = notation_make("1>;2>");
+  struct dataset *encoded = NULL;
+  const char *kept_text = NULL;
+  enum dataset_status status = dataset_encode(raw, keep_address, &kept_text, &encoded);
+  size_t failure_count = unit_test_report("dataset_encode()", "refuses a text of the row before", status == DATASET_BAD_ARGUMENT && encoded == NULL);
+  dataset_destroy(&encoded);
+  dataset_destroy(&raw);
+  return failure_count;
+}
+
+/**
  * What a thread encodes, and what it gets.
  */
 struct encoding_thread {
@@ -367,6 +407,7 @@ size_t run_encode_unit_tests(void) {
   failure_count += check_statuses();
   failure_count += check_refusals();
   failure_count += check_earlier_entries();
+  failure_count += check_kept_address();
   failure_count += check_threads();
   return failure_count;
 }

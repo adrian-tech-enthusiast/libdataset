@@ -33,7 +33,8 @@ enum dataset_status {
 
   /**
    * The call is wrong: something is missing, there is no such row, an entry has another type than
-   * the step takes, or an alphabet has a character twice.
+   * the step takes, a value already stands in the collection that gets it, or an alphabet has a
+   * character twice.
    */
   DATASET_BAD_ARGUMENT = 1,
 
