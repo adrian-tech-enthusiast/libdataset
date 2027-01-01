@@ -17,17 +17,18 @@
  * @file notation.h
  * @brief A dataset as one line of text: to make one, and to compare one.
  *
- * "12 -7>'ab';_>" is a dataset with two rows. The first one has the integers 12 and -7 as inputs,
- * and the text ab as its output. The second one has an empty place as its input, and no outputs.
+ * The notation: "1 2>3;'a'>[010] #" are two rows.
  *
- * - A ; stands between two rows, a > between the inputs and the outputs, and a space between two
- *   entries.
- * - [010] is a vector of the values 0, 1 and 0, and # a value of the test's own.
+ * - A semicolon stands between two rows, and > between the inputs and the outputs of a row.
+ * - A space stands between two entries.
+ * - 12 is an integer, and 'a' a text, which has none of the other signs in it.
+ * - [010] is a vector of the values 0, 1 and 0, and # is one byte of the test's own.
  */
 
 #ifndef NOTATION_H
 #define NOTATION_H
 
+#include <stddef.h>
 #include "../include/dataset.h"
 
 /**
@@ -48,25 +49,15 @@
 struct dataset* notation_make(const char *notation);
 
 /**
- * Write a dataset as a text. It is "no dataset" for NULL, and ends with "(broken)" when the number
- * of rows or the links between them are wrong.
+ * Write a dataset as a text. It is "no dataset" for NULL, and ends with "(broken)" when there is a
+ * row behind the last one.
  *
  * @param const struct dataset *data
  *   The dataset, or NULL.
- * @param char *text
- *   Receives the text; NOTATION_SIZE bytes fit.
+ * @param char text_out[NOTATION_SIZE]
+ *   Receives the text.
  */
-void notation_write(const struct dataset *data, char *text);
-
-/**
- * Write a collection as a text.
- *
- * @param const struct data_entries *entries
- *   The collection.
- * @param char *text
- *   Receives the text; NOTATION_SIZE bytes fit.
- */
-void notation_write_entries(const struct data_entries *entries, char *text);
+void notation_write(const struct dataset *data, char text_out[NOTATION_SIZE]);
 
 /**
  * Compare a dataset with a text.
@@ -78,9 +69,24 @@ void notation_write_entries(const struct data_entries *entries, char *text);
  * @param const char *expected
  *   The text of the dataset that is expected.
  *
- * @return int
- *   The number of checks that failed: 0 or 1.
+ * @return size_t
+ *   The number of failures.
  */
-int notation_check(const char *name, const struct dataset *data, const char *expected);
+size_t notation_check(const char *name, const struct dataset *data, const char *expected);
+
+/**
+ * Compare a collection with a text.
+ *
+ * @param const char *name
+ *   Which check it is.
+ * @param const struct data_entries *entries
+ *   The collection.
+ * @param const char *expected
+ *   The text of the collection that is expected.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+size_t notation_check_entries(const char *name, const struct data_entries *entries, const char *expected);
 
 #endif // NOTATION_H

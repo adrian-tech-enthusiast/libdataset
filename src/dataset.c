@@ -15,15 +15,19 @@
 
 /**
  * @file dataset.c
- * @brief A dataset: the list of its rows, how a row comes in and goes out, and how all are
- *   printed.
+ * @brief A dataset: the list of its rows.
  */
 
-#include <limits.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <allocator.h>
 #include "objects.h"
+
+/**
+ * The line before and behind the rows of a dataset.
+ */
+#define FRAME_LINE "-----------------------------------------------\n"
 
 /** {@inheritdoc} */
 struct dataset* dataset_create(void) {
@@ -31,139 +35,212 @@ struct dataset* dataset_create(void) {
   if (data == NULL) {
     return NULL;
   }
-  *data = (struct dataset){.size = 0, .first = NULL, .last = NULL};
+  allocator_list_start(&data->rows, sizeof(struct data_row *));
+  data->class_count = 0;
+  data_internal_start_row(&data->draft);
   return data;
 }
 
 /** {@inheritdoc} */
-int dataset_add_row(struct dataset *data, struct data_row *row) {
-  if (row == NULL || row->dataset != NULL) {
-    return 1;
-  }
-  if (data == NULL || data->size == INT_MAX) {
-    data_row_destroy(row);
-    return 1;
-  }
-  if (data->last == NULL) {
-    data->first = row;
-  } else {
-    data->last->next = row;
-  }
-  row->previous = data->last;
-  row->dataset = data;
-  data->last = row;
-  data->size++;
-  return 0;
-}
-
-/** {@inheritdoc} */
-void dataset_internal_remove_row(struct data_row *row) {
-  struct dataset *data = row->dataset;
-  if (row->previous == NULL) {
-    data->first = row->next;
-  } else {
-    row->previous->next = row->next;
-  }
-  if (row->next == NULL) {
-    data->last = row->previous;
-  } else {
-    row->next->previous = row->previous;
-  }
-  data->size--;
-}
-
-/** {@inheritdoc} */
-void dataset_destroy(struct dataset *data) {
-  if (data == NULL) {
+void dataset_destroy(struct dataset **data) {
+  if (data == NULL || *data == NULL) {
     return;
   }
-
-  // Each row leaves the dataset, so the next one becomes the first.
-  while (data->first != NULL) {
-    data_row_destroy(data->first);
+  struct data_row **rows = (*data)->rows.items;
+  for (size_t i = 0; i < (*data)->rows.count; i++) {
+    allocator_free(rows[i]);
   }
-  allocator_free(data);
-}
-
-/** {@inheritdoc} */
-int dataset_size(const struct dataset *data) {
-  if (data == NULL) {
-    return 0;
-  }
-  return data->size;
-}
-
-/** {@inheritdoc} */
-struct data_row* dataset_first_row(const struct dataset *data) {
-  if (data == NULL) {
-    return NULL;
-  }
-  return data->first;
-}
-
-/** {@inheritdoc} */
-struct data_row* dataset_last_row(const struct dataset *data) {
-  if (data == NULL) {
-    return NULL;
-  }
-  return data->last;
+  allocator_list_free(&(*data)->rows);
+  data_internal_free_row_lists(&(*data)->draft.row);
+  allocator_free(*data);
+  *data = NULL;
 }
 
 /**
- * Print one collection of a row between brackets.
+ * Pack a row, and add it to the end of a dataset.
  *
- * @param const struct data_entries *entries
- *   The collection.
- * @param data_entry_print_function print_entry
- *   The function that prints an entry.
+ * @param struct dataset *data
+ *   The dataset.
+ * @param const struct data_row *row
+ *   The row, which is built. It stays as it is.
  *
- * @return int
- *   0 when every entry was printed, otherwise 1.
+ * @return enum dataset_status
+ *   DATASET_OK, what the row remembers of an entry that it could not take, or DATASET_NO_MEMORY.
+ *   After a refusal the dataset is as it was.
  */
-static int print_collection(const struct data_entries *entries, data_entry_print_function print_entry) {
-  printf("[");
-  int status = data_entries_print(entries, print_entry);
-  printf("]");
+static enum dataset_status add_packed(struct dataset *data, const struct data_row *row) {
+  struct data_row **place = allocator_list_add(&data->rows);
+  if (place == NULL) {
+    return DATASET_NO_MEMORY;
+  }
+  enum dataset_status status = data_internal_pack_row(row, place);
+  if (status != DATASET_OK) {
+    allocator_list_remove(&data->rows, data->rows.count - 1);
+  }
+  return status;
+}
+
+/** {@inheritdoc} */
+enum dataset_status dataset_internal_add_draft(struct dataset *data) {
+  enum dataset_status status = add_packed(data, &data->draft.row);
+  data_internal_clear_row(&data->draft);
   return status;
 }
 
 /**
- * Print a row on a line of its own.
+ * Tell whether an array is there when it has to be.
  *
- * @param const struct data_row *row
- *   The row.
- * @param int index
- *   Its place in the dataset, from 0. Its number in the line is larger by 1.
- * @param data_entry_print_function print_entry
- *   The function that prints an entry.
+ * @param const void *values
+ *   The array, or NULL.
+ * @param size_t count
+ *   How many values it has to have.
  *
- * @return int
- *   0 when every entry was printed, otherwise 1.
+ * @return bool
+ *   true for an array, and for NULL with 0 values.
  */
-static int print_row(const struct data_row *row, int index, data_entry_print_function print_entry) {
-  printf("Row #%d: Input ", index + 1);
-  int input_status = print_collection(row->inputs, print_entry);
-  printf(" - Output ");
-  int output_status = print_collection(row->outputs, print_entry);
-  printf("\n");
-  return input_status != 0 || output_status != 0;
+static bool has_array(const void *values, size_t count) {
+  return values != NULL || count == 0;
+}
+
+/**
+ * Add integers to a collection.
+ *
+ * @param struct data_entries *entries
+ *   The collection.
+ * @param const int *values
+ *   The integers.
+ * @param size_t count
+ *   How many there are.
+ */
+static void add_ints(struct data_entries *entries, const int *values, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    data_entries_add_int(entries, values[i]);
+  }
 }
 
 /** {@inheritdoc} */
-int dataset_print(const struct dataset *data, data_entry_print_function print_entry) {
-  if (data == NULL || print_entry == NULL) {
-    return 1;
+enum dataset_status dataset_add_ints(struct dataset *data, const int *inputs, size_t input_count, const int *outputs, size_t output_count) {
+  if (data == NULL || !has_array(inputs, input_count) || !has_array(outputs, output_count)) {
+    return DATASET_BAD_ARGUMENT;
   }
-  int status = 0;
-  int index = 0;
-  printf("-----------------------------------------------\n");
-  printf("Dataset: # rows %d.\n", data->size);
-  for (const struct data_row *row = data->first; row != NULL; row = row->next) {
-    if (print_row(row, index, print_entry) != 0) {
-      status = 1;
-    }
-    index++;
+  add_ints(&data->draft.row.inputs, inputs, input_count);
+  add_ints(&data->draft.row.outputs, outputs, output_count);
+  return dataset_internal_add_draft(data);
+}
+
+/**
+ * Add texts to a collection.
+ *
+ * @param struct data_entries *entries
+ *   The collection.
+ * @param const char *const *texts
+ *   The texts.
+ * @param size_t count
+ *   How many there are.
+ */
+static void add_texts(struct data_entries *entries, const char *const *texts, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    data_entries_add_text(entries, texts[i]);
   }
-  printf("-----------------------------------------------\n");
+}
+
+/** {@inheritdoc} */
+enum dataset_status dataset_add_texts(struct dataset *data, const char *const *inputs, size_t input_count, const char *const *outputs, size_t output_count) {
+  if (data == NULL || !has_array(inputs, input_count) || !has_array(outputs, output_count)) {
+    return DATASET_BAD_ARGUMENT;
+  }
+  add_texts(&data->draft.row.inputs, inputs, input_count);
+  add_texts(&data->draft.row.outputs, outputs, output_count);
+  return dataset_internal_add_draft(data);
+}
+
+/** {@inheritdoc} */
+enum dataset_status dataset_add_row(struct dataset *data, struct data_row **row) {
+  if (row == NULL) {
+    return DATASET_BAD_ARGUMENT;
+  }
+  enum dataset_status status = DATASET_OK;
+  if (data == NULL) {
+    status = DATASET_BAD_ARGUMENT;
+  } else if (*row == NULL) {
+    status = DATASET_NO_MEMORY;
+  } else {
+    status = add_packed(data, *row);
+  }
+  data_row_destroy(row);
+  return status;
+}
+
+/** {@inheritdoc} */
+enum dataset_status dataset_remove_row(struct dataset *data, size_t index) {
+  if (data == NULL || index >= data->rows.count) {
+    return DATASET_BAD_ARGUMENT;
+  }
+  struct data_row **rows = data->rows.items;
+  allocator_free(rows[index]);
+  allocator_list_remove(&data->rows, index);
+  return DATASET_OK;
+}
+
+/** {@inheritdoc} */
+size_t dataset_count_rows(const struct dataset *data) {
+  return (data == NULL) ? 0 : data->rows.count;
+}
+
+/** {@inheritdoc} */
+const struct data_row* dataset_row_at(const struct dataset *data, size_t index) {
+  if (data == NULL || index >= data->rows.count) {
+    return NULL;
+  }
+  struct data_row *const *rows = data->rows.items;
+  return rows[index];
+}
+
+/**
+ * Write a row on a line of its own.
+ *
+ * @param const struct data_row *row
+ *   The row.
+ * @param size_t number
+ *   Its number in the line, from 1.
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return enum dataset_status
+ *   DATASET_OK, or DATASET_WRITE_FAILED.
+ */
+static enum dataset_status write_row(const struct data_row *row, size_t number, FILE *stream) {
+  if (fprintf(stream, "Row #%zu: Input [", number) < 0) {
+    return DATASET_WRITE_FAILED;
+  }
+  enum dataset_status status = data_entries_write_text(&row->inputs, stream);
+  if (status == DATASET_OK && fprintf(stream, "] - Output [") < 0) {
+    status = DATASET_WRITE_FAILED;
+  }
+  if (status == DATASET_OK) {
+    status = data_entries_write_text(&row->outputs, stream);
+  }
+  if (status == DATASET_OK && fprintf(stream, "]\n") < 0) {
+    status = DATASET_WRITE_FAILED;
+  }
+  return status;
+}
+
+/** {@inheritdoc} */
+enum dataset_status dataset_write_text(const struct dataset *data, FILE *stream) {
+  if (data == NULL || stream == NULL) {
+    return DATASET_BAD_ARGUMENT;
+  }
+  if (fprintf(stream, FRAME_LINE "Dataset: # rows %zu.\n", data->rows.count) < 0) {
+    return DATASET_WRITE_FAILED;
+  }
+  struct data_row *const *rows = data->rows.items;
+  enum dataset_status status = DATASET_OK;
+  for (size_t i = 0; i < data->rows.count && status == DATASET_OK; i++) {
+    status = write_row(rows[i], i + 1, stream);
+  }
+  if (status == DATASET_OK && fprintf(stream, FRAME_LINE) < 0) {
+    status = DATASET_WRITE_FAILED;
+  }
   return status;
 }

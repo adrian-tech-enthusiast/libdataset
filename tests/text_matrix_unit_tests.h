@@ -14,24 +14,21 @@
 */
 
 /**
- * @file counted_value.h
- * @brief A value of the test's own that counts how often it is destroyed.
+ * @file text_matrix_unit_tests.h
+ * @brief The tests of a text as a matrix, and of a matrix as a text.
  */
 
-#ifndef COUNTED_VALUE_H
-#define COUNTED_VALUE_H
+#ifndef TEXT_MATRIX_UNIT_TESTS_H
+#define TEXT_MATRIX_UNIT_TESTS_H
 
-#include "../include/dataset.h"
+#include <stddef.h>
 
 /**
- * Create an entry over a counter.
+ * Run the tests of a text as a matrix, and of a matrix as a text.
  *
- * @param int *destroyed_count
- *   The counter, which grows by 1 each time that the value is destroyed.
- *
- * @return struct data_entry*
- *   The entry, or NULL without memory.
+ * @return size_t
+ *   The number of failures.
  */
-struct data_entry* counted_value_create(int *destroyed_count);
+size_t run_text_matrix_unit_tests(void);
 
-#endif // COUNTED_VALUE_H
+#endif // TEXT_MATRIX_UNIT_TESTS_H

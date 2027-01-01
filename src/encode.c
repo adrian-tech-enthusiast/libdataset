@@ -15,12 +15,11 @@
 
 /**
  * @file encode.c
- * @brief The way from one dataset to a new one: every entry of every row goes through one
- *   function, which is the program's own or one of encoders.c.
+ * @brief The way from one dataset to a new one: every entry goes through one function.
  */
 
-#include <errno.h>
 #include <stddef.h>
+#include "../include/dataset_encoders.h"
 #include "objects.h"
 
 /**
@@ -53,48 +52,20 @@ struct encoder {
  * @param struct data_entries *encoded_entries
  *   The collection of the new row that gets the encoded entries.
  *
- * @return int
- *   0 on success; 1 with the reason in errno, or 0 there when the encoder left none.
+ * @return enum dataset_status
+ *   DATASET_OK, or what the function gave, which is DATASET_CALLBACK_FAILED for a number that is no
+ *   status. An entry that the new row could not take is found when the row is added.
  */
-static int encode_entries(const struct encoder *encoder, const struct data_entries *raw_entries, struct data_entries *encoded_entries) {
-  for (int i = 0; i < raw_entries->size; i++) {
-    // An older reason would pass for that of the encoder.
-    errno = 0;
-    if (encoder->encode_entry(raw_entries->entries[i], encoded_entries, encoder->context) != 0) {
-      return 1;
+static enum dataset_status encode_entries(const struct encoder *encoder, const struct data_entries *raw_entries, struct data_entries *encoded_entries) {
+  for (size_t i = 0; i < raw_entries->count; i++) {
+    enum dataset_status status = encoder->encode_entry(&raw_entries->items[i], encoded_entries, encoder->context);
+    if (status != DATASET_OK) {
+      // The program's function can give any number. One that is no status says only that it failed.
+      unsigned int number = (unsigned int)status;
+      return (number < DATASET_CALLBACK_FAILED) ? status : DATASET_CALLBACK_FAILED;
     }
   }
-  return 0;
-}
-
-/**
- * Encode a row into a new one.
- *
- * @param const struct encoder *encoder
- *   The encoder.
- * @param const struct data_row *raw_row
- *   The row.
- * @param struct dataset *encoded_dataset
- *   The dataset that gets the new row, also when an entry fails: so the row is destroyed with it.
- *
- * @return int
- *   0 on success; 1 with the reason in errno, as encode_entries() leaves it.
- */
-static int encode_row(const struct encoder *encoder, const struct data_row *raw_row, struct dataset *encoded_dataset) {
-  // Most encoders add one entry for each place, so the new row begins with room for as many.
-  struct data_row *row = data_row_create(raw_row->inputs->size, raw_row->outputs->size);
-
-  // Only a missing row is refused: there are no more rows than in the raw dataset.
-  if (dataset_add_row(encoded_dataset, row) != 0) {
-    errno = ENOMEM;
-    return 1;
-  }
-  row->inputs->size = 0;
-  row->outputs->size = 0;
-  if (encode_entries(encoder, raw_row->inputs, row->inputs) != 0) {
-    return 1;
-  }
-  return encode_entries(encoder, raw_row->outputs, row->outputs);
+  return DATASET_OK;
 }
 
 /**
@@ -102,54 +73,51 @@ static int encode_row(const struct encoder *encoder, const struct data_row *raw_
  *
  * @param const struct encoder *encoder
  *   The encoder.
- * @param const struct dataset *raw_dataset
+ * @param const struct dataset *raw
  *   The dataset.
- * @param struct dataset *encoded_dataset
+ * @param struct dataset *encoded
  *   The dataset that gets the new rows.
  *
- * @return int
- *   0 on success; 1 with the reason in errno, as encode_entries() leaves it.
+ * @return enum dataset_status
+ *   DATASET_OK, or why an entry can't be encoded or a row can't be added.
  */
-static int encode_rows(const struct encoder *encoder, const struct dataset *raw_dataset, struct dataset *encoded_dataset) {
-  for (const struct data_row *raw_row = raw_dataset->first; raw_row != NULL; raw_row = raw_row->next) {
-    if (encode_row(encoder, raw_row, encoded_dataset) != 0) {
-      return 1;
+static enum dataset_status encode_rows(const struct encoder *encoder, const struct dataset *raw, struct dataset *encoded) {
+  struct data_row *const *raw_rows = raw->rows.items;
+  struct data_row *draft = &encoded->draft.row;
+  for (size_t i = 0; i < raw->rows.count; i++) {
+    enum dataset_status status = encode_entries(encoder, &raw_rows[i]->inputs, &draft->inputs);
+    if (status == DATASET_OK) {
+      status = encode_entries(encoder, &raw_rows[i]->outputs, &draft->outputs);
+    }
+    if (status == DATASET_OK) {
+      status = dataset_internal_add_draft(encoded);
+    }
+    if (status != DATASET_OK) {
+      return status;
     }
   }
-  return 0;
-}
-
-/**
- * Say why there is no new dataset.
- *
- * @param int reason
- *   The reason, a value of errno.
- *
- * @return struct dataset*
- *   NULL, with the reason in errno.
- */
-static struct dataset* refuse(int reason) {
-  errno = reason;
-  return NULL;
+  return DATASET_OK;
 }
 
 /** {@inheritdoc} */
-struct dataset* dataset_encode(const struct dataset *raw_dataset, data_entry_encode_function encode_entry, void *context) {
-  int earlier_errno = errno;
-  if (raw_dataset == NULL || encode_entry == NULL) {
-    return refuse(EINVAL);
+enum dataset_status dataset_encode(const struct dataset *raw, data_entry_encode_function encode_entry, void *context, struct dataset **encoded_out) {
+  if (encoded_out == NULL) {
+    return DATASET_BAD_ARGUMENT;
   }
-  struct dataset *encoded_dataset = dataset_create();
-  if (encoded_dataset == NULL) {
-    return refuse(ENOMEM);
+  *encoded_out = NULL;
+  if (raw == NULL || encode_entry == NULL) {
+    return DATASET_BAD_ARGUMENT;
+  }
+  struct dataset *encoded = dataset_create();
+  if (encoded == NULL) {
+    return DATASET_NO_MEMORY;
   }
   const struct encoder encoder = {.encode_entry = encode_entry, .context = context};
-  if (encode_rows(&encoder, raw_dataset, encoded_dataset) != 0) {
-    // The function that destroys a value can be the program's own and change errno.
-    int reason = errno;
-    dataset_destroy(encoded_dataset);
-    return refuse((reason == 0) ? EINVAL : reason);
+  enum dataset_status status = encode_rows(&encoder, raw, encoded);
+  if (status != DATASET_OK) {
+    dataset_destroy(&encoded);
+    return status;
   }
-  errno = earlier_errno;
-  return encoded_dataset;
+  *encoded_out = encoded;
+  return DATASET_OK;
 }

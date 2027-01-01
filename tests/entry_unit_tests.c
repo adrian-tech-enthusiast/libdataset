@@ -15,18 +15,16 @@
 
 /**
  * @file entry_unit_tests.c
- * @brief The tests of one entry.
+ * @brief The tests of one entry: its value is a copy, and only the call for its type gives it.
  */
 
 #include <limits.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <allocator.h>
 #include <matrixmath.h>
 #include <test.h>
 #include "../include/dataset.h"
-#include "counted_value.h"
 #include "entry_unit_tests.h"
 
 /**
@@ -35,155 +33,158 @@
 #define NAME_SIZE 64
 
 /**
- * Count the kinds that an entry says to have.
- *
- * @param const struct data_entry *entry
- *   The entry, or NULL.
- *
- * @return int
- *   How many of the four getters give a value.
+ * A value of the test's own.
  */
-static int count_kinds(const struct data_entry *entry) {
-  int count = (data_entry_int(entry) != NULL);
+struct point {
+
+  /**
+   * How far to the right it is.
+   *
+   * @var int right.
+   */
+  int right;
+
+  /**
+   * How far up it is.
+   *
+   * @var double up.
+   */
+  double up;
+};
+
+/**
+ * Check how many of the four calls give a value.
+ *
+ * @param const char *name
+ *   What the entry is, for the line of the check.
+ * @param const struct data_entry *entry
+ *   The entry. When it has bytes, it is a struct point.
+ * @param size_t expected
+ *   How many it has to be.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_type_count(const char *name, const struct data_entry *entry, size_t expected) {
+  size_t count = (data_entry_int(entry) != NULL);
   count += (data_entry_text(entry) != NULL);
   count += (data_entry_vector(entry) != NULL);
-  count += (data_entry_value(entry) != NULL);
-  return count;
+  count += (data_entry_bytes(entry, sizeof(struct point)) != NULL);
+  return unit_test_size(name, count, expected);
 }
 
 /**
- * Check entries with integers.
+ * Check integers.
  *
- * @return int
- *   The number of checks that failed.
+ * @param struct data_entries *entries
+ *   A collection without entries.
+ *
+ * @return size_t
+ *   The number of failures.
  */
-static int check_integers(void) {
+static size_t check_integers(struct data_entries *entries) {
   static const int values[] = {0, 42, -7, INT_MAX, INT_MIN};
-  int failure_count = 0;
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
-    struct data_entry *entry = data_entry_create_int(values[i]);
+    data_entries_add_int(entries, values[i]);
+    const struct data_entry *entry = data_entries_at(entries, i);
     const int *value = data_entry_int(entry);
-    int is_right = value != NULL && *value == values[i] && count_kinds(entry) == 1;
-    data_entry_destroy(entry);
     char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "%d, and no other kind", values[i]); // Every int fits.
-    failure_count += unit_test_report("data_entry_create_int()", is_right, name);
+    (void)snprintf(name, sizeof(name), "the integer %d", values[i]); // Every int fits, here and below.
+    failure_count += unit_test_report(name, "is the value of its entry", value != NULL && *value == values[i]);
+    (void)snprintf(name, sizeof(name), "the integer %d has one type", values[i]);
+    failure_count += check_type_count(name, entry, 1);
   }
   return failure_count;
 }
 
 /**
- * Check entries with texts.
+ * Check texts.
  *
- * @return int
- *   The number of checks that failed.
+ * @param struct data_entries *entries
+ *   A collection without entries.
+ *
+ * @return size_t
+ *   The number of failures.
  */
-static int check_texts(void) {
+static size_t check_texts(struct data_entries *entries) {
   char original[] = "abc";
-  struct data_entry *entry = data_entry_create_text(original);
+  data_entries_add_text(entries, original);
   original[0] = 'x';
+  data_entries_add_text(entries, "");
+  const struct data_entry *entry = data_entries_at(entries, 0);
   const char *text = data_entry_text(entry);
-  int failure_count = unit_test_text("a text is a copy", text, "abc");
-  int kind_count = count_kinds(entry);
-  failure_count += unit_test_report("data_entry_create_text()", kind_count == 1, "a text is no other kind");
-  data_entry_destroy(entry);
-
-  struct data_entry *empty_entry = data_entry_create_text("");
+  size_t failure_count = unit_test_text("a text is a copy", text, "abc");
+  failure_count += check_type_count("a text has one type", entry, 1);
+  const void *bytes = data_entry_bytes(entry, sizeof(original));
+  failure_count += unit_test_null("the bytes of a text", bytes);
+  const struct data_entry *empty_entry = data_entries_at(entries, 1);
   const char *empty_text = data_entry_text(empty_entry);
   failure_count += unit_test_text("an empty text", empty_text, "");
-  data_entry_destroy(empty_entry);
-
-  struct data_entry *missing_entry = data_entry_create_text(NULL);
-  failure_count += unit_test_report("data_entry_create_text()", missing_entry == NULL, "NULL is refused");
-  data_entry_destroy(missing_entry);
-  return failure_count;
+  return failure_count + check_type_count("an empty text has one type", empty_entry, 1);
 }
 
 /**
- * Check that no entry takes a vector that isn't whole.
+ * Check a vector.
  *
- * @param struct vector *vector
- *   The vector. The call destroys it.
- * @param int count
- *   The count that it gets before the call.
- * @param const char *name
- *   The name of the check.
+ * @param struct data_entries *entries
+ *   A collection without entries.
  *
- * @return int
- *   The number of checks that failed: 0 or 1.
+ * @return size_t
+ *   The number of failures.
  */
-static int check_refused_vector(struct vector *vector, int count, const char *name) {
+static size_t check_vectors(struct data_entries *entries) {
+  double original[] = {0.5, 0.1, -3.0};
+  static const double expected[] = {0.5, 0.1, -3.0};
+  data_entries_add_vector(entries, original, 3);
+  original[1] = 7.0;
+  const struct data_entry *entry = data_entries_at(entries, 0);
+  const struct vector *vector = data_entry_vector(entry);
   if (vector == NULL) {
-    return unit_test_report("data_entry_create_vector()", 0, name);
+    return unit_test_report("a vector", "is the value of its entry", false);
   }
-  vector->count = count;
-  struct data_entry *entry = data_entry_create_vector(vector);
-  int is_refused = (entry == NULL);
-  data_entry_destroy(entry);
-  return unit_test_report("data_entry_create_vector()", is_refused, name);
+  size_t failure_count = unit_test_size("the number of values of a vector", vector->count, 3);
+  failure_count += unit_test_identical("a vector is a copy", vector->items, expected, 3);
+  const void *bytes = data_entry_bytes(entry, sizeof(original));
+  failure_count += unit_test_null("the bytes of a vector", bytes);
+  return failure_count + check_type_count("a vector has one type", entry, 1);
 }
 
 /**
- * Check entries with vectors. The memory of each group is counted, so a refused vector that stays
- * is noticed.
+ * Check bytes of the test's own.
  *
- * @return int
- *   The number of checks that failed.
- */
-static int check_vectors(void) {
-  struct vector *vector = vector_create_with_value(2, 0.5);
-  struct data_entry *entry = data_entry_create_vector(vector);
-  const struct vector *value = data_entry_vector(entry);
-  int is_right = value != NULL && value == vector && count_kinds(entry) == 1;
-  int failure_count = unit_test_report("data_entry_create_vector()", is_right, "the entry has the vector itself, and no other kind");
-  data_entry_destroy(entry);
-
-  struct data_entry *missing_entry = data_entry_create_vector(NULL);
-  failure_count += unit_test_report("data_entry_create_vector()", missing_entry == NULL, "NULL is refused");
-  data_entry_destroy(missing_entry);
-
-  struct vector *bare_vector = allocator_allocate_zeroed(1, sizeof(*bare_vector));
-  failure_count += check_refused_vector(bare_vector, 0, "a vector that was only set to 0 is refused, and destroyed");
-  struct vector *hollow_vector = allocator_allocate_zeroed(1, sizeof(*hollow_vector));
-  failure_count += check_refused_vector(hollow_vector, 1, "a vector with a count of 1 and no values is refused, and destroyed");
-  struct vector *short_vector = vector_create(2);
-  failure_count += check_refused_vector(short_vector, 0, "a vector with a count of 0 is refused, and destroyed");
-  return failure_count;
-}
-
-/**
- * Check entries with values of the test's own.
+ * @param struct data_entries *entries
+ *   A collection without entries.
  *
- * @return int
- *   The number of checks that failed.
+ * @return size_t
+ *   The number of failures.
  */
-static int check_own_values(void) {
-  int destroyed_count = 0;
-  struct data_entry *entry = counted_value_create(&destroyed_count);
-  const void *value = data_entry_value(entry);
-  int is_right = value == &destroyed_count && count_kinds(entry) == 1 && destroyed_count == 0;
-  int failure_count = unit_test_report("data_entry_create()", is_right, "the entry has the value itself, and no other kind");
-  data_entry_destroy(entry);
-  failure_count += unit_test_report("data_entry_destroy()", destroyed_count == 1, "destroys the value once, with its own function");
-
-  void *block = allocator_allocate(1, 1);
-  struct data_entry *block_entry = data_entry_create(block, NULL);
-  failure_count += unit_test_report("data_entry_create()", block_entry != NULL, "without a function, a block of liballocator is freed");
-  data_entry_destroy(block_entry);
-
-  struct data_entry *missing_entry = data_entry_create(NULL, NULL);
-  failure_count += unit_test_report("data_entry_create()", missing_entry == NULL, "a value that is NULL is refused");
-  data_entry_destroy(missing_entry);
-  return failure_count;
+static size_t check_bytes(struct data_entries *entries) {
+  struct point original = {.right = 3, .up = 0.1};
+  data_entries_add_bytes(entries, &original, sizeof(original));
+  original.right = 9;
+  const struct data_entry *entry = data_entries_at(entries, 0);
+  const struct point *point = data_entry_bytes(entry, sizeof(*point));
+  bool is_right = point != NULL && point->right == 3;
+  size_t failure_count = unit_test_report("bytes of the test's own", "are a copy", is_right);
+  failure_count += check_type_count("bytes have one type", entry, 1);
+  const void *shorter = data_entry_bytes(entry, sizeof(*point) - 1);
+  failure_count += unit_test_null("bytes for a size that is too small by 1", shorter);
+  const void *longer = data_entry_bytes(entry, sizeof(*point) + 1);
+  failure_count += unit_test_null("bytes for a size that is too large by 1", longer);
+  const void *nothing = data_entry_bytes(entry, 0);
+  return failure_count + unit_test_null("bytes for a size of 0", nothing);
 }
 
 /** {@inheritdoc} */
-int run_entry_unit_tests(void) {
-  int failure_count = check_integers();
-  failure_count += check_texts();
-  failure_count += check_vectors();
-  failure_count += check_own_values();
-  int kind_count = count_kinds(NULL);
-  failure_count += unit_test_report("the functions that give a value", kind_count == 0, "NULL has none");
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+size_t run_entry_unit_tests(void) {
+  size_t (*const checks[])(struct data_entries *entries) = {check_integers, check_texts, check_vectors, check_bytes};
+  size_t failure_count = check_type_count("NULL has no value", NULL, 0);
+  for (size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++) {
+    struct data_row *row = data_row_create();
+    struct data_entries *entries = data_row_get_inputs(row);
+    failure_count += checks[i](entries);
+    data_row_destroy(&row);
+  }
+  return failure_count;
 }

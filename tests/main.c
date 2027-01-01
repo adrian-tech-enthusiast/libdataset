@@ -18,8 +18,8 @@
  * @brief The unit tests of libdataset.
  */
 
-#include <stdlib.h>
-#include <allocator_counter.h>
+#include <stddef.h>
+#include <allocator_counter_groups.h>
 #include <test.h>
 #include "allocation_unit_tests.h"
 #include "dataset_unit_tests.h"
@@ -27,6 +27,10 @@
 #include "encoders_unit_tests.h"
 #include "entries_unit_tests.h"
 #include "entry_unit_tests.h"
+#include "status_unit_tests.h"
+#include "text_matrix_unit_tests.h"
+#include "text_unit_tests.h"
+#include "windows_unit_tests.h"
 
 /**
  * Run every group. A group that leaves a block of memory or an open file fails.
@@ -35,18 +39,17 @@
  *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
  */
 int main(void) {
-  struct allocator_counter *counter = allocator_counter_of_program();
-  if (allocator_counter_install(counter) != 0) {
-    (void)unit_test_report("the counter", 0, "stands before malloc()"); // The program ends with a failure anyway.
-    return EXIT_FAILURE;
-  }
   static const struct unit_test_group groups[] = {
-    {"one entry", run_entry_unit_tests},
-    {"a collection", run_entries_unit_tests},
-    {"rows and their dataset", run_dataset_unit_tests},
-    {"the three encoders", run_encoders_unit_tests},
-    {"a program's own encoder", run_encode_unit_tests},
-    {"missing memory", run_allocation_unit_tests},
+    {"one entry", run_entry_unit_tests, NULL},
+    {"a collection", run_entries_unit_tests, NULL},
+    {"rows and their dataset", run_dataset_unit_tests, NULL},
+    {"texts for a person", run_text_unit_tests, NULL},
+    {"the three steps", run_encoders_unit_tests, NULL},
+    {"a program's own step", run_encode_unit_tests, NULL},
+    {"a text as a matrix, and back", run_text_matrix_unit_tests, NULL},
+    {"a series in windows", run_windows_unit_tests, NULL},
+    {"the sentences for the statuses", run_status_unit_tests, NULL},
+    {"missing memory", run_allocation_unit_tests, NULL},
   };
-  return unit_test_run_groups(groups, sizeof(groups) / sizeof(groups[0]), allocator_counter_blocks_of_context, counter);
+  return allocator_counter_run_groups(groups, sizeof(groups) / sizeof(groups[0]));
 }

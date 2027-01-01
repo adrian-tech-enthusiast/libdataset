@@ -18,16 +18,15 @@
  * @brief The tests in which memory is missing.
  */
 
-#include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
-#include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include <allocator_counter.h>
-#include <matrixmath.h>
+#include <allocator_counter_failures.h>
 #include <test.h>
-#include "../include/dataset.h"
+#include "../include/dataset_encoders.h"
 #include "allocation_unit_tests.h"
-#include "counted_value.h"
 #include "notation.h"
 
 /**
@@ -35,6 +34,12 @@
  * libraries ask too, and a new version of them can ask more often.
  */
 #define MOST_ROUNDS 1000
+
+/**
+ * The entries of each type that a job adds to one collection: enough for a larger block, both for
+ * the entries and for their values.
+ */
+#define GROWING_COUNT 12
 
 /**
  * A job that asks for memory.
@@ -57,20 +62,32 @@ struct memory_job {
 };
 
 /**
- * Say how a job ended that creates one thing.
+ * Say how a job ended that builds a dataset.
  *
- * @param int is_created
- *   1 when it was created, otherwise 0.
+ * @param enum dataset_status status
+ *   The status of the last call.
+ * @param const struct dataset *data
+ *   The dataset.
+ * @param const char *complete
+ *   Its text when everything went well.
+ * @param const char *refused
+ *   Its text when the last call had no memory.
  *
  * @return enum allocator_job_result
- *   The result.
+ *   ALLOCATOR_JOB_DONE or ALLOCATOR_JOB_FAILED when the status and the text belong together,
+ *   otherwise ALLOCATOR_JOB_WRONG.
  */
-static enum allocator_job_result give_result(int is_created) {
-  return (is_created != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_FAILED;
+static enum allocator_job_result compare_dataset(enum dataset_status status, const struct dataset *data, const char *complete, const char *refused) {
+  char text[NOTATION_SIZE];
+  notation_write(data, text);
+  if (status == DATASET_OK && strcmp(text, complete) == 0) {
+    return ALLOCATOR_JOB_DONE;
+  }
+  return (status == DATASET_NO_MEMORY && strcmp(text, refused) == 0) ? ALLOCATOR_JOB_FAILED : ALLOCATOR_JOB_WRONG;
 }
 
 /**
- * Create an entry of each kind that brings its value.
+ * Build a row without a look at any step, and add it to a dataset, which says what was missing.
  *
  * @param void *context
  *   Not used.
@@ -78,58 +95,28 @@ static enum allocator_job_result give_result(int is_created) {
  * @return enum allocator_job_result
  *   How the job ended.
  */
-static enum allocator_job_result create_entries(void *context) {
-  (void)context;
-  struct vector *vector = vector_create(3);
-  struct data_entry *vector_entry = data_entry_create_vector(vector);
-  struct data_entry *int_entry = data_entry_create_int(7);
-  struct data_entry *text_entry = data_entry_create_text("abc");
-  int is_created = vector_entry != NULL && int_entry != NULL && text_entry != NULL;
-  data_entry_destroy(vector_entry);
-  data_entry_destroy(int_entry);
-  data_entry_destroy(text_entry);
-  return give_result(is_created);
-}
-
-/**
- * Create an entry over a value that counts its end: also without an entry, it comes once.
- *
- * @param void *context
- *   Not used.
- *
- * @return enum allocator_job_result
- *   How the job ended.
- */
-static enum allocator_job_result create_own_entry(void *context) {
-  (void)context;
-  int destroyed_count = 0;
-  struct data_entry *entry = counted_value_create(&destroyed_count);
-  int is_created = (entry != NULL);
-  data_entry_destroy(entry);
-  return (destroyed_count == 1) ? give_result(is_created) : ALLOCATOR_JOB_WRONG;
-}
-
-/**
- * Create a row, and add it to a dataset.
- *
- * @param void *context
- *   Not used.
- *
- * @return enum allocator_job_result
- *   How the job ended.
- */
-static enum allocator_job_result add_row(void *context) {
+static enum allocator_job_result build_row(void *context) {
   (void)context;
   struct dataset *data = dataset_create();
-  struct data_row *row = data_row_create(2, 1);
-  int status = dataset_add_row(data, row);
-  dataset_destroy(data);
-  return give_result(status == 0);
+  if (data == NULL) {
+    return ALLOCATOR_JOB_FAILED;
+  }
+  struct data_row *row = data_row_create();
+  struct data_entries *inputs = data_row_get_inputs(row);
+  struct data_entries *outputs = data_row_get_outputs(row);
+  data_entries_add_int(inputs, 5);
+  data_entries_add_text(inputs, "ab");
+  data_entries_add_vector(outputs, (double[]) {1.0, 2.0}, 2);
+  data_entries_add_bytes(outputs, "#", 1);
+  enum dataset_status status = dataset_add_row(data, &row);
+  enum allocator_job_result result = (row == NULL) ? compare_dataset(status, data, "5 'ab'>[12] #", "") : ALLOCATOR_JOB_WRONG;
+  dataset_destroy(&data);
+  return result;
 }
 
 /**
- * Add entries to a collection until its array has to get larger. What is refused leaves the
- * collection as it was, and says that the memory was missing.
+ * Let a collection grow. When the memory for more is missing, it keeps what it has, and takes
+ * nothing more.
  *
  * @param void *context
  *   Not used.
@@ -139,22 +126,86 @@ static enum allocator_job_result add_row(void *context) {
  */
 static enum allocator_job_result grow_collection(void *context) {
   (void)context;
-  struct data_row *row = data_row_create(1, 0);
-  struct data_entries *inputs = data_row_inputs(row);
-  int first_size = data_entries_size(inputs);
-  int added_count = 0;
-  int wrong_count = 0;
-  for (int i = 0; i < 4 && row != NULL; i++) {
-    struct data_entry *entry = data_entry_create_int(i);
-    errno = 0;
-    int is_added = (data_entries_add(inputs, entry) == 0);
-    int reason = errno;
-    wrong_count += (is_added == 0 && reason != ENOMEM);
-    added_count += is_added;
+  struct data_row *row = data_row_create();
+  struct data_entries *inputs = data_row_get_inputs(row);
+  for (int i = 0; i < GROWING_COUNT; i++) {
+    data_entries_add_int(inputs, i);
+    data_entries_add_text(inputs, "a text that needs two places");
   }
-  wrong_count += (data_entries_size(inputs) != first_size + added_count);
-  data_row_destroy(row);
-  return (wrong_count == 0) ? give_result(added_count == 4) : ALLOCATOR_JOB_WRONG;
+  size_t count = data_entries_count(inputs);
+  size_t right_count = 0;
+  for (size_t i = 0; i < count; i++) {
+    const struct data_entry *entry = data_entries_at(inputs, i);
+    const int *number = data_entry_int(entry);
+    const char *text = data_entry_text(entry);
+    bool is_number = number != NULL && *number == (int)(i / 2);
+    bool is_text = text != NULL && strcmp(text, "a text that needs two places") == 0;
+    right_count += (i % 2 == 0) ? is_number : is_text;
+  }
+  data_row_destroy(&row);
+  if (right_count != count) {
+    return ALLOCATOR_JOB_WRONG;
+  }
+  return (count == (size_t)GROWING_COUNT * 2) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_FAILED;
+}
+
+/**
+ * Add rows with one call each until the list of the rows has to grow. A row without memory leaves
+ * the others as they were, and the next one is complete again.
+ *
+ * @param void *context
+ *   Not used.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result add_rows(void *context) {
+  (void)context;
+  struct dataset *data = dataset_create();
+  if (data == NULL) {
+    return ALLOCATOR_JOB_FAILED;
+  }
+  size_t taken_count = 0;
+  size_t wrong_count = 0;
+  for (int i = 0; i < 20; i++) {
+    enum dataset_status status = dataset_add_ints(data, (int[]) {i, 1}, 2, (int[]) {2}, 1);
+    wrong_count += status != DATASET_OK && status != DATASET_NO_MEMORY;
+    taken_count += (status == DATASET_OK);
+    wrong_count += (dataset_count_rows(data) != taken_count);
+  }
+  for (size_t i = 0; i < taken_count; i++) {
+    const struct data_row *row = dataset_row_at(data, i);
+    const struct data_entries *inputs = data_row_view_inputs(row);
+    wrong_count += (data_entries_count(inputs) != 2);
+  }
+  dataset_destroy(&data);
+  if (wrong_count > 0) {
+    return ALLOCATOR_JOB_WRONG;
+  }
+  return (taken_count == 20) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_FAILED;
+}
+
+/**
+ * Add a row of texts with one call.
+ *
+ * @param void *context
+ *   Not used.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result add_texts(void *context) {
+  (void)context;
+  struct dataset *data = dataset_create();
+  if (data == NULL) {
+    return ALLOCATOR_JOB_FAILED;
+  }
+  const char *const inputs[] = {"a", "bc"};
+  const char *const outputs[] = {"d"};
+  enum dataset_status status = dataset_add_texts(data, inputs, 2, outputs, 1);
+  enum allocator_job_result result = compare_dataset(status, data, "'a' 'bc'>'d'", "");
+  dataset_destroy(&data);
+  return result;
 }
 
 /**
@@ -168,59 +219,68 @@ static enum allocator_job_result grow_collection(void *context) {
  */
 static enum allocator_job_result encode_numbers(void *context) {
   const struct dataset *numbers = context;
-  errno = 0;
-  struct dataset *texts = dataset_numbers_to_texts(numbers);
-
-  // The first step that fails says why, and each one after it refuses its NULL.
-  int reason = errno;
-  struct dataset *tokens = dataset_texts_to_tokens(texts, "0123456789", 10);
-  reason = (texts != NULL) ? errno : reason;
-  struct dataset *vectors = dataset_tokens_to_vectors(tokens, 10);
-  reason = (tokens != NULL) ? errno : reason;
-  char text[NOTATION_SIZE];
-  notation_write(vectors, text);
-  dataset_destroy(vectors);
-  dataset_destroy(tokens);
-  dataset_destroy(texts);
-  if (vectors == NULL) {
-    return (reason == ENOMEM) ? ALLOCATOR_JOB_FAILED : ALLOCATOR_JOB_WRONG;
+  struct dataset *texts = NULL;
+  struct dataset *tokens = NULL;
+  struct dataset *vectors = NULL;
+  enum dataset_status status = dataset_numbers_to_texts(numbers, &texts);
+  if (status == DATASET_OK) {
+    status = dataset_texts_to_tokens(texts, "0123456789", &tokens);
   }
-  return (strcmp(text, "[0100000000] [0010000000]>;>[0000000100]") == 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
+  if (status == DATASET_OK) {
+    status = dataset_tokens_to_vectors(tokens, &vectors);
+  }
+  enum allocator_job_result result = compare_dataset(status, vectors, "[0100000000] [0010000000]>;>[0000000100]", "no dataset");
+  dataset_destroy(&vectors);
+  dataset_destroy(&tokens);
+  dataset_destroy(&texts);
+  return result;
 }
 
 /**
- * Let each request of a job fail in turn: once alone, and once with all requests after it.
+ * Turn a text into a matrix, and the matrix into a text.
  *
- * @param const struct memory_job *job
- *   The job.
  * @param void *context
- *   What the job gets.
+ *   Not used.
  *
- * @return int
- *   The number of checks that failed.
+ * @return enum allocator_job_result
+ *   How the job ended.
  */
-static int check_job(const struct memory_job *job, void *context) {
-  struct allocator_counter *counter = allocator_counter_of_program();
-  const struct allocator_counter_job counted_job = {.run = job->run, .context = context, .most_rounds = MOST_ROUNDS};
-  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
-  int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
-  return unit_test_report(job->name, is_right, text);
+static enum allocator_job_result turn_text(void *context) {
+  (void)context;
+  struct matrix *vectors = NULL;
+  char *text = NULL;
+  enum dataset_status status = dataset_encode_text("cab", "abc", &vectors);
+  if (status == DATASET_OK) {
+    status = dataset_decode_text(vectors, "abc", &text);
+  }
+  bool is_complete = status == DATASET_OK && text != NULL && strcmp(text, "cab") == 0;
+  bool is_refused = status == DATASET_NO_MEMORY && text == NULL;
+  allocator_free(text);
+  matrix_destroy(&vectors);
+  if (is_complete) {
+    return ALLOCATOR_JOB_DONE;
+  }
+  return is_refused ? ALLOCATOR_JOB_FAILED : ALLOCATOR_JOB_WRONG;
 }
 
 /** {@inheritdoc} */
-int run_allocation_unit_tests(void) {
+size_t run_allocation_unit_tests(void) {
   static const struct memory_job jobs[] = {
-    {.name = "an entry of each kind", .run = create_entries},
-    {.name = "an entry with a value of the test's own", .run = create_own_entry},
+    {.name = "a row with an entry of each type", .run = build_row},
     {.name = "a collection that grows", .run = grow_collection},
-    {.name = "a dataset with a row", .run = add_row},
-    {.name = "all three encoders", .run = encode_numbers},
+    {.name = "20 rows of integers", .run = add_rows},
+    {.name = "a row of texts", .run = add_texts},
+    {.name = "all three steps", .run = encode_numbers},
+    {.name = "a text as a matrix, and back", .run = turn_text},
   };
+  struct allocator_counter *counter = allocator_counter_of_program();
   struct dataset *numbers = notation_make("12>;>7");
-  int failure_count = 0;
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(jobs) / sizeof(jobs[0]); i++) {
-    failure_count += check_job(&jobs[i], numbers);
+    const struct allocator_counter_job counted_job = {.run = jobs[i].run, .context = numbers, .most_rounds = MOST_ROUNDS};
+    struct allocator_counter_result result = allocator_counter_fail_both_ways(counter, &counted_job);
+    failure_count += unit_test_report(jobs[i].name, result.text, result.is_right);
   }
-  dataset_destroy(numbers);
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  dataset_destroy(&numbers);
+  return failure_count;
 }
