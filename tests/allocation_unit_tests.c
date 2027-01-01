@@ -21,6 +21,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
+#include <allocator.h>
 #include <allocator_counter.h>
 #include <allocator_counter_failures.h>
 #include <test.h>
@@ -235,6 +236,33 @@ static enum allocator_job_result encode_numbers(void *context) {
   return result;
 }
 
+/**
+ * Turn a text into a matrix, and the matrix into a text.
+ *
+ * @param void *context
+ *   Not used.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result turn_text(void *context) {
+  (void)context;
+  struct matrix *vectors = NULL;
+  char *text = NULL;
+  enum dataset_status status = dataset_encode_text("cab", "abc", &vectors);
+  if (status == DATASET_OK) {
+    status = dataset_decode_text(vectors, "abc", &text);
+  }
+  bool is_complete = status == DATASET_OK && text != NULL && strcmp(text, "cab") == 0;
+  bool is_refused = status == DATASET_NO_MEMORY && text == NULL;
+  allocator_free(text);
+  matrix_destroy(&vectors);
+  if (is_complete) {
+    return ALLOCATOR_JOB_DONE;
+  }
+  return is_refused ? ALLOCATOR_JOB_FAILED : ALLOCATOR_JOB_WRONG;
+}
+
 /** {@inheritdoc} */
 size_t run_allocation_unit_tests(void) {
   static const struct memory_job jobs[] = {
@@ -243,6 +271,7 @@ size_t run_allocation_unit_tests(void) {
     {.name = "20 rows of integers", .run = add_rows},
     {.name = "a row of texts", .run = add_texts},
     {.name = "all three steps", .run = encode_numbers},
+    {.name = "a text as a matrix, and back", .run = turn_text},
   };
   struct allocator_counter *counter = allocator_counter_of_program();
   struct dataset *numbers = notation_make("12>;>7");

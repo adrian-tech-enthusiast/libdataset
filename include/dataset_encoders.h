@@ -16,7 +16,7 @@
 /**
  * @file dataset_encoders.h
  * @brief Turn the values of a dataset into what a model takes: numbers into texts, texts into
- *   tokens, and tokens into vectors.
+ *   tokens, and tokens into vectors. And one text into a matrix, and back.
  *
  * Each step makes a new dataset with the same rows in the same order, and leaves the old one as it
  * is. A step that fails gives NULL in the place for the new dataset, and the next step refuses this
@@ -148,5 +148,44 @@ typedef enum dataset_status (*data_entry_encode_function)(const struct data_entr
  *   function gave a number that is no status.
  */
 enum dataset_status dataset_encode(const struct dataset *raw, data_entry_encode_function encode_entry, void *context, struct dataset **encoded_out);
+
+/**
+ * Turn a text into a matrix, as a model for sequences takes it: a row for each character, with 1 at
+ * the place of the character in the alphabet, and 0 everywhere else.
+ *
+ * @param const char *text
+ *   The text, with at least one character: there is no matrix without rows.
+ * @param const char *alphabet
+ *   The alphabet. The matrix has a column for each of its characters.
+ * @param struct matrix **vectors_out
+ *   Receives the matrix, for matrix_destroy(), or NULL after a failure.
+ *
+ * @return enum dataset_status
+ *   DATASET_OK, DATASET_BAD_ARGUMENT for a NULL, an empty text or a wrong alphabet,
+ *   DATASET_NOT_IN_ALPHABET for an unknown character, or DATASET_NO_MEMORY.
+ */
+enum dataset_status dataset_encode_text(const char *text, const char *alphabet, struct matrix **vectors_out);
+
+/**
+ * Turn a matrix back into a text: for each row, the character whose column has the largest value.
+ * So it takes what dataset_encode_text() gave, and also the scores that a model gives for each
+ * character.
+ *
+ * Of several equal values, the first one counts. Two scores that are equal only on paper can differ
+ * in their last bit, and then the larger one counts.
+ *
+ * @param const struct matrix *scores
+ *   The values, with a column for each character of the alphabet.
+ * @param const char *alphabet
+ *   The alphabet.
+ * @param char **text_out
+ *   Receives the text, for allocator_free(), or NULL after a failure.
+ *
+ * @return enum dataset_status
+ *   DATASET_OK, DATASET_BAD_ARGUMENT for a NULL, a matrix without values, a wrong alphabet or
+ *   another number of columns, DATASET_NOT_FINITE for a value that is infinite or NaN, or
+ *   DATASET_NO_MEMORY.
+ */
+enum dataset_status dataset_decode_text(const struct matrix *scores, const char *alphabet, char **text_out);
 
 #endif // DATASET_ENCODERS_H
