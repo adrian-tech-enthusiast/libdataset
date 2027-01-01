@@ -14,24 +14,21 @@
 */
 
 /**
- * @file counted_value.c
- * @brief A value of the test's own that counts how often it is destroyed.
+ * @file text_unit_tests.h
+ * @brief The tests of the texts that an entry, a collection and a dataset are written as.
  */
 
-#include "counted_value.h"
+#ifndef TEXT_UNIT_TESTS_H
+#define TEXT_UNIT_TESTS_H
+
+#include <stddef.h>
 
 /**
- * Count one more end of a value, in place of destroying it.
+ * Run the tests of the texts that an entry, a collection and a dataset are written as.
  *
- * @param void *value
- *   The counter.
+ * @return size_t
+ *   The number of failures.
  */
-static void count_end(void *value) {
-  int *destroyed_count = value;
-  (*destroyed_count)++;
-}
+size_t run_text_unit_tests(void);
 
-/** {@inheritdoc} */
-struct data_entry* counted_value_create(int *destroyed_count) {
-  return data_entry_create(destroyed_count, count_end);
-}
+#endif // TEXT_UNIT_TESTS_H

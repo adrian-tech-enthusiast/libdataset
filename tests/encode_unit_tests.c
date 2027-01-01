@@ -15,31 +15,30 @@
 
 /**
  * @file encode_unit_tests.c
- * @brief The tests of a program's own encoder.
+ * @brief The tests of dataset_encode() with functions of the test's own, and with threads.
  */
 
-#include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <test.h>
-#include "../include/dataset.h"
+#include <test_threads.h>
+#include "../include/dataset_encoders.h"
 #include "encode_unit_tests.h"
 #include "notation.h"
 
 /**
- * The room for the list of calls.
+ * The room for the calls that a function notes: more than any test needs.
  */
 #define CALLS_SIZE 64
 
 /**
- * How often each thread encodes the same numbers.
+ * How often each thread encodes the dataset.
  */
 #define ROUND_COUNT 200
 
 /**
- * What the test's encoder remembers between two calls.
+ * The settings of repeat(), and what it notes.
  */
 struct repeater {
 
@@ -51,7 +50,7 @@ struct repeater {
   int step;
 
   /**
-   * The numbers that it got, each with a space behind it; an empty place is _.
+   * The numbers that it got, each with a space behind it.
    *
    * @var char calls[CALLS_SIZE].
    */
@@ -59,279 +58,234 @@ struct repeater {
 };
 
 /**
- * Repeat a number as often as it says, each time larger by the step: with a step of 10, 3 becomes
- * 13, 23 and 33. An empty place becomes nothing.
+ * Add a number n times to the new row, where n is the number itself, each time larger by the step.
  *
  * @param const struct data_entry *entry
- *   The entry with the number, or NULL.
+ *   The number.
  * @param struct data_entries *encoded
- *   The collection that gets the numbers.
+ *   The collection of the new row.
  * @param void *context
- *   The struct repeater.
+ *   The settings, a struct repeater *.
  *
- * @return int
- *   0 on success; 1 without memory.
+ * @return enum dataset_status
+ *   DATASET_OK, or DATASET_BAD_ARGUMENT for an entry that is no number.
  */
-static int repeat(const struct data_entry *entry, struct data_entries *encoded, void *context) {
+static enum dataset_status repeat(const struct data_entry *entry, struct data_entries *encoded, void *context) {
   struct repeater *repeater = context;
   const int *number = data_entry_int(entry);
-  size_t length = strlen(repeater->calls);
-  char *rest = repeater->calls + length;
   if (number == NULL) {
-    (void)snprintf(rest, CALLS_SIZE - length, "_ "); // The room is enough for each test, here and below.
-    return 0;
+    return DATASET_BAD_ARGUMENT;
   }
-  (void)snprintf(rest, CALLS_SIZE - length, "%d ", *number);
+  size_t length = strlen(repeater->calls);
+  (void)snprintf(repeater->calls + length, CALLS_SIZE - length, "%d ", *number); // The room is enough for each test.
   for (int i = 0; i < *number; i++) {
-    struct data_entry *copy = data_entry_create_int(*number + (i + 1) * repeater->step);
-    if (data_entries_add(encoded, copy) != 0) {
-      return 1;
-    }
+    data_entries_add_int(encoded, *number + (i + 1) * repeater->step);
   }
-  return 0;
+  return DATASET_OK;
 }
 
 /**
- * Check what an encoder gets, and where its entries go.
+ * Check what the function gets with each call, and where its entries go.
  *
- * @return int
- *   The number of checks that failed.
+ * @return size_t
+ *   The number of failures.
  */
-static int check_calls(void) {
-  struct dataset *raw = notation_make("3 0>1;_ 2>;>4");
+static size_t check_calls(void) {
+  struct dataset *raw = notation_make("3 0>1;2>;>4;>");
   struct repeater repeater = {.step = 10, .calls = ""};
-  struct dataset *encoded = dataset_encode(raw, repeat, &repeater);
-  int failure_count = notation_check("the entries of each call, one after the other", encoded, "13 23 33>11;12 22>;>14 24 34 44");
-  failure_count += unit_test_text("the inputs come first, row by row", repeater.calls, "3 0 1 _ 2 4 ");
-  failure_count += notation_check("the raw dataset stays", raw, "3 0>1;_ 2>;>4");
-  dataset_destroy(encoded);
-  dataset_destroy(raw);
+  struct dataset *encoded = NULL;
+  enum dataset_status status = dataset_encode(raw, repeat, &repeater, &encoded);
+  size_t failure_count = unit_test_report("dataset_encode()", "takes a function that adds no entry, one and several", status == DATASET_OK);
+  failure_count += notation_check("the entries of each call, one after the other", encoded, "13 23 33>11;12 22>;>14 24 34 44;>");
+  failure_count += unit_test_text("the inputs come first, row by row", repeater.calls, "3 0 1 2 4 ");
+  failure_count += notation_check("the raw dataset stays", raw, "3 0>1;2>;>4;>");
+  dataset_destroy(&encoded);
+  dataset_destroy(&raw);
   return failure_count;
 }
 
 /**
- * Refuse every entry, with another status than 1.
+ * What count_down() gives, and when.
+ */
+struct countdown {
+
+  /**
+   * How many calls end well before the first one that fails.
+   *
+   * @var size_t calls_left.
+   */
+  size_t calls_left;
+
+  /**
+   * What the call that fails gives.
+   *
+   * @var enum dataset_status status.
+   */
+  enum dataset_status status;
+
+  /**
+   * How often the function was called.
+   *
+   * @var size_t call_count.
+   */
+  size_t call_count;
+};
+
+/**
+ * Add one number to the new row, and fail after some calls.
  *
  * @param const struct data_entry *entry
  *   Not used.
  * @param struct data_entries *encoded
- *   Not used.
+ *   The collection of the new row.
  * @param void *context
- *   The reason, a const int *, which goes to errno. 0 leaves errno as it is.
+ *   When it fails, a struct countdown *.
  *
- * @return int
- *   -1.
+ * @return enum dataset_status
+ *   DATASET_OK, or the status of the countdown.
  */
-static int refuse(const struct data_entry *entry, struct data_entries *encoded, void *context) {
+static enum dataset_status count_down(const struct data_entry *entry, struct data_entries *encoded, void *context) {
   (void)entry;
-  (void)encoded;
-  const int *reason = context;
-  if (*reason != 0) {
-    errno = *reason;
+  struct countdown *countdown = context;
+  countdown->call_count++;
+  data_entries_add_int(encoded, 7);
+  if (countdown->calls_left == 0) {
+    return countdown->status;
   }
-  return -1;
+  countdown->calls_left--;
+  return DATASET_OK;
 }
 
 /**
- * Encode two rows, the first one with two inputs, with an encoder that has to fail, and check the
- * reason.
+ * Check a function that fails at each of the calls for a dataset, with one status.
  *
- * @param const char *name
- *   Which check it is.
- * @param data_entry_encode_function encode_entry
- *   The encoder, or NULL.
- * @param void *context
- *   What it gets.
- * @param int expected_reason
- *   The reason that is expected.
+ * @param enum dataset_status status
+ *   What the function gives.
+ * @param enum dataset_status expected
+ *   What dataset_encode() has to give.
  *
- * @return int
- *   The number of checks that failed: 0 or 1.
+ * @return size_t
+ *   The number of failures.
  */
-static int check_failure(const char *name, data_entry_encode_function encode_entry, void *context, int expected_reason) {
+static size_t check_failures(enum dataset_status status, enum dataset_status expected) {
+  size_t right_count = 0;
   struct dataset *raw = notation_make("1 2>3;4>5");
-
-  // An older reason, which has to go.
-  errno = EXDEV;
-  struct dataset *encoded = dataset_encode(raw, encode_entry, context);
-  int reason = errno;
-  int is_right = raw != NULL && encoded == NULL && reason == expected_reason;
-  dataset_destroy(encoded);
-  dataset_destroy(raw);
-  return unit_test_report("dataset_encode()", is_right, name);
-}
-
-/**
- * Check the reasons that a caller gets.
- *
- * @return int
- *   The number of checks that failed.
- */
-static int check_reasons(void) {
-  int own_reason = EDOM;
-  int no_reason = 0;
-  int failure_count = check_failure("the encoder leaves a reason", refuse, &own_reason, EDOM);
-  failure_count += check_failure("the encoder leaves none", refuse, &no_reason, EINVAL);
-  failure_count += check_failure("there is no encoder", NULL, NULL, EINVAL);
-  errno = 0;
-  struct dataset *encoded = dataset_encode(NULL, refuse, &own_reason);
-  int reason = errno;
-  dataset_destroy(encoded);
-  return failure_count + unit_test_report("dataset_encode()", encoded == NULL && reason == EINVAL, "there is no dataset");
-}
-
-/**
- * Leave another reason in errno, as a function can that destroys a value.
- *
- * @param void *value
- *   Not used.
- */
-static void destroy_with_error(void *value) {
-  (void)value;
-  errno = EIO;
-}
-
-/**
- * Add an entry whose end changes errno. When the calls are used up, refuse with this entry already
- * in the row.
- *
- * @param const struct data_entry *entry
- *   Not used.
- * @param struct data_entries *encoded
- *   The collection that gets the entry.
- * @param void *context
- *   How many calls are left before it refuses, an int *.
- *
- * @return int
- *   0 on success; 1 with EDOM in errno when no call is left.
- */
-static int encode_until_refusal(const struct data_entry *entry, struct data_entries *encoded, void *context) {
-  (void)entry;
-  int *calls_left = context;
-  struct data_entry *noisy_entry = data_entry_create(context, destroy_with_error);
-  if (data_entries_add(encoded, noisy_entry) != 0) {
-    return 1;
+  for (size_t i = 0; i < 5; i++) {
+    struct countdown countdown = {.calls_left = i, .status = status, .call_count = 0};
+    struct dataset *encoded = raw;
+    enum dataset_status actual = dataset_encode(raw, count_down, &countdown, &encoded);
+    right_count += actual == expected && encoded == NULL && countdown.call_count == i + 1;
   }
-  if (*calls_left == 0) {
-    errno = EDOM;
-    return 1;
-  }
-  (*calls_left)--;
-  return 0;
+  dataset_destroy(&raw);
+  return unit_test_size("calls that end the encoding at once with their status", right_count, 5);
 }
 
 /**
- * Check that the reason outlives everything that is destroyed after it: what the call itself has
- * added, the input before it, the inputs of the same row, and the row before it.
+ * Check every status that a function can give, and numbers that are none.
  *
- * @return int
- *   The number of checks that failed.
+ * @return size_t
+ *   The number of failures.
  */
-static int check_kept_reason(void) {
-  int calls_left = 0;
-  int failure_count = check_failure("the reason stays when an entry of the same call is destroyed", encode_until_refusal, &calls_left, EDOM);
-  calls_left = 1;
-  failure_count += check_failure("the reason stays when an earlier input is destroyed", encode_until_refusal, &calls_left, EDOM);
-  calls_left = 2;
-  failure_count += check_failure("the reason stays when the inputs of the row are destroyed", encode_until_refusal, &calls_left, EDOM);
-  calls_left = 3;
-  failure_count += check_failure("the reason stays when an earlier row is destroyed", encode_until_refusal, &calls_left, EDOM);
-  calls_left = 4;
-  struct dataset *raw = notation_make("1>2;3>4");
-  struct dataset *encoded = dataset_encode(raw, encode_until_refusal, &calls_left);
-  failure_count += notation_check("nothing is refused while calls are left", encoded, "#>#;#>#");
-  dataset_destroy(encoded);
-  dataset_destroy(raw);
+static size_t check_statuses(void) {
+  size_t failure_count = 0;
+  for (int i = DATASET_BAD_ARGUMENT; i <= DATASET_CALLBACK_FAILED; i++) {
+    unit_test_begin_numbered_case("status", (size_t)i);
+    failure_count += check_failures((enum dataset_status)i, (enum dataset_status)i);
+    unit_test_end_case();
+  }
+  unit_test_begin_case("the number behind the last status");
+  failure_count += check_failures((enum dataset_status)(DATASET_CALLBACK_FAILED + 1), DATASET_CALLBACK_FAILED);
+  unit_test_end_case();
+  unit_test_begin_case("the number -1");
+  failure_count += check_failures((enum dataset_status)-1, DATASET_CALLBACK_FAILED);
+  unit_test_end_case();
   return failure_count;
 }
 
 /**
- * Leave a number in errno with a success the first time, and refuse without a reason then.
+ * Add a text that is NULL to the new row, and say that all is well.
  *
  * @param const struct data_entry *entry
  *   Not used.
  * @param struct data_entries *encoded
- *   Not used: the entry becomes nothing.
+ *   The collection of the new row.
  * @param void *context
- *   How often it was called, an int *.
+ *   Not used.
  *
- * @return int
- *   0 for the first call, then 1.
+ * @return enum dataset_status
+ *   DATASET_OK.
  */
-static int refuse_later(const struct data_entry *entry, struct data_entries *encoded, void *context) {
+static enum dataset_status add_nothing_right(const struct data_entry *entry, struct data_entries *encoded, void *context) {
   (void)entry;
-  (void)encoded;
-  int *call_count = context;
-  (*call_count)++;
-  if (*call_count > 1) {
-    return 1;
-  }
-  errno = EIO;
-  return 0;
+  (void)context;
+  data_entries_add_text(encoded, NULL);
+  return DATASET_OK;
 }
 
 /**
- * Check that what an earlier call left in errno isn't the reason of a later one.
+ * Check the calls that are refused, and a function that doesn't say what went wrong.
  *
- * @return int
- *   The number of checks that failed: 0 or 1.
+ * @return size_t
+ *   The number of failures.
  */
-static int check_older_reason(void) {
-  int call_count = 0;
-  return check_failure("a call without a reason, after one that left a number in errno", refuse_later, &call_count, EINVAL);
+static size_t check_refusals(void) {
+  struct dataset *raw = notation_make("1>");
+  struct dataset *encoded = raw;
+  struct repeater repeater = {.step = 1, .calls = ""};
+  enum dataset_status status = dataset_encode(NULL, repeat, &repeater, &encoded);
+  size_t failure_count = unit_test_report("dataset_encode()", "refuses a dataset that is NULL", status == DATASET_BAD_ARGUMENT && encoded == NULL);
+  encoded = raw;
+  status = dataset_encode(raw, NULL, NULL, &encoded);
+  failure_count += unit_test_report("dataset_encode()", "refuses a function that is NULL", status == DATASET_BAD_ARGUMENT && encoded == NULL);
+  status = dataset_encode(raw, repeat, &repeater, NULL);
+  failure_count += unit_test_report("dataset_encode()", "refuses a place that is NULL", status == DATASET_BAD_ARGUMENT);
+  failure_count += unit_test_text("no refused call reaches the function", repeater.calls, "");
+  encoded = raw;
+  status = dataset_encode(raw, add_nothing_right, NULL, &encoded);
+  failure_count += unit_test_report("dataset_encode()", "finds an entry that the new row could not take", status == DATASET_BAD_ARGUMENT && encoded == NULL);
+  dataset_destroy(&raw);
+  return failure_count;
 }
 
 /**
- * Add the entry that the context has, for each entry again.
+ * Copy the last entry that the new row has, and add the number behind it.
  *
  * @param const struct data_entry *entry
- *   Not used.
+ *   The number.
  * @param struct data_entries *encoded
- *   The collection.
+ *   The collection of the new row.
  * @param void *context
- *   The entry.
+ *   Not used.
  *
- * @return int
- *   What data_entries_add() gives.
+ * @return enum dataset_status
+ *   DATASET_OK.
  */
-static int add_again(const struct data_entry *entry, struct data_entries *encoded, void *context) {
-  (void)entry;
-  return data_entries_add(encoded, context);
+static enum dataset_status add_to_last(const struct data_entry *entry, struct data_entries *encoded, void *context) {
+  (void)context;
+  const int *number = data_entry_int(entry);
+  size_t count = data_entries_count(encoded);
+  const struct data_entry *last_entry = data_entries_at(encoded, count - 1);
+  const int *last = data_entry_int(last_entry);
+  int sum = (number == NULL) ? 0 : *number;
+  sum += (last == NULL) ? 0 : *last;
+  data_entries_add_int(encoded, sum);
+  return DATASET_OK;
 }
 
 /**
- * Check an encoder that adds one entry twice. The memory of each group is counted, so an entry that
- * is destroyed twice, or never, is noticed.
+ * Check that a function can read what the calls before it have added to the same collection.
  *
- * @return int
- *   The number of checks that failed: 0 or 1.
+ * @return size_t
+ *   The number of failures.
  */
-static int check_taken_entry(void) {
-  struct data_entry *entry = data_entry_create_int(7);
-  return check_failure("the encoder adds one entry twice", add_again, entry, EINVAL);
-}
-
-/**
- * Check that a success leaves errno as it was, with an encoder that changes it.
- *
- * @return int
- *   The number of checks that failed.
- */
-static int check_success(void) {
-  static const char *const notations[] = {"1>", ">", ""};
-  static const char *const names[] = {"errno stays after a success", "errno stays without an entry", "errno stays without a row"};
-  int failure_count = 0;
-  for (size_t i = 0; i < sizeof(notations) / sizeof(notations[0]); i++) {
-    struct dataset *raw = notation_make(notations[i]);
-    int call_count = 0;
-    errno = EXDEV;
-    struct dataset *encoded = dataset_encode(raw, refuse_later, &call_count);
-    int reason = errno;
-    int is_right = encoded != NULL && reason == EXDEV;
-    dataset_destroy(encoded);
-    dataset_destroy(raw);
-    failure_count += unit_test_report("dataset_encode()", is_right, names[i]);
-  }
+static size_t check_earlier_entries(void) {
+  struct dataset *raw = notation_make("1 2 3>10 20;4 5>");
+  struct dataset *encoded = NULL;
+  enum dataset_status status = dataset_encode(raw, add_to_last, NULL, &encoded);
+  size_t failure_count = unit_test_report("dataset_encode()", "takes a function that reads the new row", status == DATASET_OK);
+  failure_count += notation_check("sums so far, from the start in each collection", encoded, "1 3 6>10 30;4 9>");
+  dataset_destroy(&encoded);
+  dataset_destroy(&raw);
   return failure_count;
 }
 
@@ -356,62 +310,63 @@ struct encoding_thread {
 };
 
 /**
- * Encode the numbers in all three steps, again and again.
+ * Encode the numbers in all three steps, many times, and compare the vectors of each round.
  *
- * @param void *argument
- *   The struct encoding_thread.
+ * @param void *context
+ *   The thread, a struct encoding_thread *.
  *
- * @return int
- *   0 when each round gives the same; otherwise 1.
+ * @return size_t
+ *   The number of rounds that gave something else than the first one.
  */
-static int encode_in_thread(void *argument) {
-  struct encoding_thread *thread = argument;
-  int wrong_count = 0;
-  for (int i = 0; i < ROUND_COUNT; i++) {
-    struct dataset *texts = dataset_numbers_to_texts(thread->numbers);
-    struct dataset *tokens = dataset_texts_to_tokens(texts, "012", 3);
-    struct dataset *vectors = dataset_tokens_to_vectors(tokens, 3);
+static size_t encode_in_thread(void *context) {
+  struct encoding_thread *thread = context;
+  size_t wrong_count = 0;
+  for (size_t i = 0; i < ROUND_COUNT; i++) {
+    struct dataset *texts = NULL;
+    struct dataset *tokens = NULL;
+    struct dataset *vectors = NULL;
+    wrong_count += (dataset_numbers_to_texts(thread->numbers, &texts) != DATASET_OK);
+    wrong_count += (dataset_texts_to_tokens(texts, "012", &tokens) != DATASET_OK);
+    wrong_count += (dataset_tokens_to_vectors(tokens, &vectors) != DATASET_OK);
     char text[NOTATION_SIZE];
     notation_write(vectors, text);
     if (i == 0) {
       notation_write(vectors, thread->text);
     }
     wrong_count += (strcmp(text, thread->text) != 0);
-    dataset_destroy(vectors);
-    dataset_destroy(tokens);
-    dataset_destroy(texts);
+    dataset_destroy(&vectors);
+    dataset_destroy(&tokens);
+    dataset_destroy(&texts);
   }
-  return (wrong_count == 0) ? 0 : 1;
+  return wrong_count;
 }
 
 /**
- * Check that two threads can encode one dataset at the same time.
+ * Check two threads that encode the same dataset at the same time.
  *
- * @return int
- *   The number of checks that failed.
+ * @return size_t
+ *   The number of failures.
  */
-static int check_threads(void) {
+static size_t check_threads(void) {
   struct dataset *numbers = notation_make("12 0>2;>10");
   struct encoding_thread first = {.numbers = numbers, .text = ""};
   struct encoding_thread second = {.numbers = numbers, .text = ""};
-  void *arguments[] = {&first, &second};
-  size_t failed_count = unit_test_run_threads(encode_in_thread, arguments, 2);
-  int failure_count = unit_test_report("two threads encode one dataset", failed_count == 0, "each round gives the same");
+  void *contexts[] = {&first, &second};
+  size_t wrong_count = unit_test_run_threads(encode_in_thread, contexts, 2);
+  size_t failure_count = unit_test_size("rounds of two threads that differ", wrong_count, 0);
   failure_count += unit_test_text("the vectors of the first thread", first.text, "[010] [001] [100]>[001];>[010] [100]");
   failure_count += unit_test_text("the vectors of the second thread", second.text, "[010] [001] [100]>[001];>[010] [100]");
   failure_count += notation_check("both threads leave the numbers", numbers, "12 0>2;>10");
-  dataset_destroy(numbers);
+  dataset_destroy(&numbers);
   return failure_count;
 }
 
 /** {@inheritdoc} */
-int run_encode_unit_tests(void) {
-  int failure_count = check_calls();
-  failure_count += check_reasons();
-  failure_count += check_kept_reason();
-  failure_count += check_older_reason();
-  failure_count += check_taken_entry();
-  failure_count += check_success();
+size_t run_encode_unit_tests(void) {
+  size_t failure_count = check_calls();
+  failure_count += check_statuses();
+  failure_count += check_refusals();
+  failure_count += check_earlier_entries();
   failure_count += check_threads();
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

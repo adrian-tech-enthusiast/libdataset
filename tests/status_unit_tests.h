@@ -14,24 +14,21 @@
 */
 
 /**
- * @file counted_value.h
- * @brief A value of the test's own that counts how often it is destroyed.
+ * @file status_unit_tests.h
+ * @brief The tests of the sentences for the statuses.
  */
 
-#ifndef COUNTED_VALUE_H
-#define COUNTED_VALUE_H
+#ifndef STATUS_UNIT_TESTS_H
+#define STATUS_UNIT_TESTS_H
 
-#include "../include/dataset.h"
+#include <stddef.h>
 
 /**
- * Create an entry over a counter.
+ * Run the tests of the sentences for the statuses.
  *
- * @param int *destroyed_count
- *   The counter, which grows by 1 each time that the value is destroyed.
- *
- * @return struct data_entry*
- *   The entry, or NULL without memory.
+ * @return size_t
+ *   The number of failures.
  */
-struct data_entry* counted_value_create(int *destroyed_count);
+size_t run_status_unit_tests(void);
 
-#endif // COUNTED_VALUE_H
+#endif // STATUS_UNIT_TESTS_H

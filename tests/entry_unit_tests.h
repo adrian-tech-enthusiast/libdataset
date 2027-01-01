@@ -15,18 +15,20 @@
 
 /**
  * @file entry_unit_tests.h
- * @brief The tests of one entry.
+ * @brief The tests of one entry: its value is a copy, and only the call for its type gives it.
  */
 
 #ifndef ENTRY_UNIT_TESTS_H
 #define ENTRY_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
- * Run the tests of one entry.
+ * Run the tests of one entry: its value is a copy, and only the call for its type gives it.
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failures.
  */
-int run_entry_unit_tests(void);
+size_t run_entry_unit_tests(void);
 
 #endif // ENTRY_UNIT_TESTS_H
