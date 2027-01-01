@@ -22,6 +22,8 @@ steps that turn numbers into texts, texts into tokens, and tokens into one-hot v
   function.
 - **One text as a matrix:** `dataset_encode_text()` makes the matrix that a model for sequences
   takes, and `dataset_decode_text()` makes a text of its scores.
+- **A series in windows:** `dataset_count_windows()` and `dataset_find_window()` cut a long series
+  into windows of one length, counted back from its newest item.
 - **Clear failures:** every call that can fail gives a status, and `dataset_status_text()` has a
   sentence for each. A wrong character in a text has a status of its own.
 - **Little memory to ask for:** a row takes one block of memory, however many values it has.
@@ -46,8 +48,8 @@ that uses libdataset doesn't need them:
 | [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.1.0) or later | has the loops over arrays of numbers |
 | [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.1) or later | is used by libstr |
 
-Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest), and
-`.github/build.sh` fetches it.
+Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
+[libprng](https://github.com/adrian-tech-enthusiast/libprng), and `.github/build.sh` fetches them.
 
 ## Installation
 
@@ -55,13 +57,13 @@ The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). These commands
 install version 4.1.0:
 
-1. Download the library and its three headers:
+1. Download the library and its four headers:
 
    ```bash
    VERSION=v4.1.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libdataset/releases/download/$VERSION/libdataset.so.4 -o /usr/local/lib/libdataset.so.4
    sudo ln -sf libdataset.so.4 /usr/local/lib/libdataset.so
-   for header in dataset dataset_encoders dataset_status_codes; do
+   for header in dataset dataset_encoders dataset_status_codes dataset_windows; do
      sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libdataset/$VERSION/include/$header.h -o /usr/local/include/$header.h
    done
    ```
@@ -361,9 +363,51 @@ cab
   Of several equal values, the first one counts.
 - **The text is yours,** for `allocator_free()`, and the matrix is for `matrix_destroy()`.
 
+### A series in windows
+
+A model that learns from a long series gets it in windows of one length. They are counted back from
+the newest item, so only the oldest window can be shorter:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <dataset_windows.h>
+
+int main(void) {
+  // A series of 10 items, in windows of 4. The newest window is always a full one.
+  const struct dataset_windows windows = {.item_count = 10, .window_length = 4};
+  size_t count = 0;
+  enum dataset_status status = dataset_count_windows(&windows, &count);
+  for (size_t i = 0; i < count && status == DATASET_OK; i++) {
+    struct dataset_window window;
+    status = dataset_find_window(&windows, i, &window);
+    printf("Window %zu starts at the item %zu, and has %zu items.\n", i, window.start, window.count);
+  }
+  return (status == DATASET_OK) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+```
+
+It prints:
+
+```text
+Window 0 starts at the item 0, and has 2 items.
+Window 1 starts at the item 2, and has 4 items.
+Window 2 starts at the item 6, and has 4 items.
+```
+
+To go through the windows in a random order, shuffle their places with
+[libnum](https://github.com/adrian-tech-enthusiast/libnum) and
+[libprng](https://github.com/adrian-tech-enthusiast/libprng), again before each pass:
+
+```c
+num_fill_places(order, count);
+enum prng_status shuffle_status = prng_shuffle_sizes(&prng, order, count);
+```
+
 ### Compiling
 
-Save an example as `my_program.c`, and link it with the library. The last example also calls
+Save an example as `my_program.c`, and link it with the library. The one with the matrix also calls
 libmatrixmath and liballocator itself, so it names them too:
 
 ```bash
@@ -398,6 +442,13 @@ its rows and their entries:
 | `dataset_encode()` | makes a new dataset with a function of yours |
 | `dataset_encode_text()`, `dataset_decode_text()` | make a matrix of one text, and a text of a matrix |
 
+[`include/dataset_windows.h`](include/dataset_windows.h) has the windows of a series:
+
+| Function | What it does |
+|---|---|
+| `dataset_count_windows()` | tells how many windows a series has |
+| `dataset_find_window()` | gives the first item of a window, and how many it has |
+
 [`include/dataset_status_codes.h`](include/dataset_status_codes.h) has the statuses, and
 `dataset_status_text()` gives the sentence for each.
 
@@ -417,6 +468,7 @@ the four types.
 | `encode.c` | the way from one dataset to a new one: every entry goes through one function |
 | `encoders.c` | the library's own three functions for this way |
 | `text_matrix.c` | one text as a matrix, and back |
+| `windows.c` | the windows of a series |
 
 **A row has two forms.** While it is built, its entries and their values stand in lists that grow.
 When a dataset takes it, the row is packed into one block of memory: the row, its entries, and all

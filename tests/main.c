@@ -30,6 +30,7 @@
 #include "status_unit_tests.h"
 #include "text_matrix_unit_tests.h"
 #include "text_unit_tests.h"
+#include "windows_unit_tests.h"
 
 /**
  * Run every group. A group that leaves a block of memory or an open file fails.
@@ -46,6 +47,7 @@ int main(void) {
     {"the three steps", run_encoders_unit_tests, NULL},
     {"a program's own step", run_encode_unit_tests, NULL},
     {"a text as a matrix, and back", run_text_matrix_unit_tests, NULL},
+    {"a series in windows", run_windows_unit_tests, NULL},
     {"the sentences for the statuses", run_status_unit_tests, NULL},
     {"missing memory", run_allocation_unit_tests, NULL},
   };
