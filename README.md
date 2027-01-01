@@ -56,12 +56,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). These commands
-install version 5.0.0:
+install version 5.1.0:
 
 1. Download the library and its four headers:
 
    ```bash
-   VERSION=v5.0.0
+   VERSION=v5.1.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libdataset/releases/download/$VERSION/libdataset.so.5 -o /usr/local/lib/libdataset.so.5
    sudo ln -sf libdataset.so.5 /usr/local/lib/libdataset.so
    for header in dataset dataset_encoders dataset_status_codes dataset_windows; do
