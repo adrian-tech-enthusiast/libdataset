@@ -362,6 +362,12 @@ cab
   Of several equal values, the first one counts.
 - **The text is yours,** for `allocator_free()`, and the matrix is for `matrix_destroy()`.
 
+[`examples/read_numbers.c`](https://github.com/adrian-tech-enthusiast/liblstm/blob/v3.0.0/examples/read_numbers.c)
+of [liblstm](https://github.com/adrian-tech-enthusiast/liblstm) goes the whole way. A dataset holds
+numbers in words, such as `two hundred forty-two...`, with their digits. Each text becomes a matrix,
+a small model learns from them, and its answer for a number that it has never seen becomes a text
+again: `242`.
+
 ### A series in windows
 
 A model that learns from a long series gets it in windows of one length. They are counted back from
