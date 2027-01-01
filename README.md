@@ -127,8 +127,7 @@ int main(void) {
   if (status == DATASET_OK) {
     // The output of the first row starts with a 4.
     const struct data_row *row = dataset_row_at(vectors, 0);
-    const struct data_entries *outputs = data_row_view_outputs(row);
-    const struct data_entry *entry = data_entries_at(outputs, 0);
+    const struct data_entry *entry = data_row_output_at(row, 0);
     const struct vector *digit = data_entry_vector(entry);
     printf("Its place 4 holds %.1f, and its place 5 %.1f.\n", digit->items[4], digit->items[5]);
   } else {
@@ -218,8 +217,7 @@ int main(void) {
   if (status == DATASET_OK) {
     status = dataset_write_text(pictures, stdout);
     const struct data_row *first_row = dataset_row_at(pictures, 0);
-    const struct data_entries *first_inputs = data_row_view_inputs(first_row);
-    const struct data_entry *entry = data_entries_at(first_inputs, 1);
+    const struct data_entry *entry = data_row_input_at(first_row, 1);
     const struct source *found = data_entry_bytes(entry, sizeof(*found));
     printf("The picture is on page %d, line %d.\n", found->page, found->line);
   }
@@ -429,6 +427,7 @@ its rows and their entries:
 | `data_row_create()`, `data_row_destroy()` | make a row to fill, and destroy it when no dataset took it |
 | `data_row_get_inputs()`, `data_row_get_outputs()` | give the two collections of a row to fill them |
 | `data_row_view_inputs()`, `data_row_view_outputs()` | give the two collections of a row to read them |
+| `data_row_input_at()`, `data_row_output_at()` | give one input or one output of a row |
 | `data_entries_add_int()`, `data_entries_add_text()`, `data_entries_add_vector()`, `data_entries_add_bytes()` | add a copy of a value to a collection |
 | `data_entries_count()`, `data_entries_at()` | tell how many entries a collection has, and give one of them |
 | `data_entry_int()`, `data_entry_text()`, `data_entry_vector()`, `data_entry_bytes()` | give the value of an entry, or NULL when it has another type |
