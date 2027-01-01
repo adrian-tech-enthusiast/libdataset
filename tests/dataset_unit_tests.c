@@ -278,9 +278,44 @@ static size_t check_many_rows(void) {
   return failure_count;
 }
 
+/**
+ * Check the two calls that give an entry of a row directly.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_entries_of_a_row(void) {
+  struct dataset *data = notation_make("1 'a'>7 'b' 9;>");
+  const struct data_row *row = dataset_row_at(data, 0);
+  const struct data_entry *input = data_row_input_at(row, 1);
+  const char *text = data_entry_text(input);
+  size_t failure_count = unit_test_text("the second input of a row", text, "a");
+  const struct data_entry *output = data_row_output_at(row, 1);
+  text = data_entry_text(output);
+  failure_count += unit_test_text("the second output of a row", text, "b");
+
+  // The row has two inputs and three outputs.
+  input = data_row_input_at(row, 2);
+  output = data_row_output_at(row, 3);
+  failure_count += unit_test_report("a row", "has nothing behind its last input and its last output", input == NULL && output == NULL);
+  input = data_row_input_at(row, SIZE_MAX);
+  output = data_row_output_at(row, SIZE_MAX);
+  failure_count += unit_test_report("a row", "has nothing at the place SIZE_MAX", input == NULL && output == NULL);
+  const struct data_row *empty_row = dataset_row_at(data, 1);
+  input = data_row_input_at(empty_row, 0);
+  output = data_row_output_at(empty_row, 0);
+  failure_count += unit_test_report("a row without entries", "has no first input and no first output", empty_row != NULL && input == NULL && output == NULL);
+  input = data_row_input_at(NULL, 0);
+  output = data_row_output_at(NULL, 0);
+  failure_count += unit_test_report("NULL", "has no first input and no first output", input == NULL && output == NULL);
+  dataset_destroy(&data);
+  return failure_count;
+}
+
 /** {@inheritdoc} */
 size_t run_dataset_unit_tests(void) {
   size_t failure_count = check_missing_objects();
+  failure_count += check_entries_of_a_row();
   failure_count += check_order();
   failure_count += check_added_ints();
   failure_count += check_added_texts();

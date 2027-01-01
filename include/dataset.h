@@ -270,6 +270,33 @@ const struct data_entries* data_row_view_inputs(const struct data_row *row);
 const struct data_entries* data_row_view_outputs(const struct data_row *row);
 
 /**
+ * Give one input of a row to read it, without a call for the collection.
+ *
+ * @param const struct data_row *row
+ *   The row.
+ * @param size_t index
+ *   The place among the inputs, from 0.
+ *
+ * @return const struct data_entry*
+ *   The entry, which stays as long as data_entries_at() says. NULL when row is NULL or has no such
+ *   input; each call that reads an entry takes the NULL.
+ */
+const struct data_entry* data_row_input_at(const struct data_row *row, size_t index);
+
+/**
+ * Give one output of a row to read it, without a call for the collection.
+ *
+ * @param const struct data_row *row
+ *   The row.
+ * @param size_t index
+ *   The place among the outputs, from 0.
+ *
+ * @return const struct data_entry*
+ *   The entry, as data_row_input_at() gives it. NULL when row is NULL or has no such output.
+ */
+const struct data_entry* data_row_output_at(const struct data_row *row, size_t index);
+
+/**
  * Add an integer to the end of a collection.
  *
  * Like the three calls below, it gives nothing: a row that could not take an entry remembers the

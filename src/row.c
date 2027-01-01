@@ -83,6 +83,18 @@ const struct data_entries* data_row_view_outputs(const struct data_row *row) {
   return (row == NULL) ? NULL : &row->outputs;
 }
 
+/** {@inheritdoc} */
+const struct data_entry* data_row_input_at(const struct data_row *row, size_t index) {
+  const struct data_entries *inputs = data_row_view_inputs(row);
+  return data_entries_at(inputs, index);
+}
+
+/** {@inheritdoc} */
+const struct data_entry* data_row_output_at(const struct data_row *row, size_t index) {
+  const struct data_entries *outputs = data_row_view_outputs(row);
+  return data_entries_at(outputs, index);
+}
+
 /**
  * Tell how many bytes a packed row needs without its entries, rounded up so that what stands behind
  * them begins at an address that is right for every type.
