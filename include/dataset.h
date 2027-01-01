@@ -270,6 +270,33 @@ const struct data_entries* data_row_view_inputs(const struct data_row *row);
 const struct data_entries* data_row_view_outputs(const struct data_row *row);
 
 /**
+ * Give one input of a row to read it, without a call for the collection.
+ *
+ * @param const struct data_row *row
+ *   The row.
+ * @param size_t index
+ *   The place among the inputs, from 0.
+ *
+ * @return const struct data_entry*
+ *   The entry, which stays as long as data_entries_at() says. NULL when row is NULL or has no such
+ *   input; each call that reads an entry takes the NULL.
+ */
+const struct data_entry* data_row_input_at(const struct data_row *row, size_t index);
+
+/**
+ * Give one output of a row to read it, without a call for the collection.
+ *
+ * @param const struct data_row *row
+ *   The row.
+ * @param size_t index
+ *   The place among the outputs, from 0.
+ *
+ * @return const struct data_entry*
+ *   The entry, as data_row_input_at() gives it. NULL when row is NULL or has no such output.
+ */
+const struct data_entry* data_row_output_at(const struct data_row *row, size_t index);
+
+/**
  * Add an integer to the end of a collection.
  *
  * Like the three calls below, it gives nothing: a row that could not take an entry remembers the
@@ -419,8 +446,9 @@ const void* data_entry_bytes(const struct data_entry *entry, size_t size);
  * Write the value of an entry: an integer as 42, a text as 'abc', a vector as
  * [0.0000000000000, 1.0000000000000], and the program's own bytes as <24 bytes>.
  *
- * A vector has 13 decimals, and its decimal sign is that of the language after setlocale(). A text
- * is written as it is: nothing marks a quote in it, as in 'it's'.
+ * A vector has 13 decimals, and its decimal sign is that of the language after setlocale(). Each
+ * control character of a text, such as a line break, is written as one space, so a row stays on its
+ * line. The rest of the text is written as it is: nothing marks a quote in it, as in 'it's'.
  *
  * @param const struct data_entry *entry
  *   The entry.

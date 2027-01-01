@@ -32,7 +32,22 @@
 /**
  * The room for the texts here on a disk that fills up, which is longer than each of them.
  */
-#define DISK_BUFFER_SIZE 1024
+#define DISK_BUFFER_SIZE 4096
+
+/**
+ * The length of a text that is written in more than one step.
+ */
+#define LONG_TEXT_LENGTH 10000
+
+/**
+ * How many bytes of a text the library writes at once.
+ */
+#define PIECE_SIZE 1024
+
+/**
+ * The length of a text that needs three pieces, for disks that fill up.
+ */
+#define THREE_PIECES_LENGTH 2500
 
 /**
  * The line before and behind the rows of a dataset.
@@ -102,6 +117,10 @@ static const struct text_case text_cases[] = {
   {"the smallest integer", ENTRY_WRITER, "-2147483648>", "-2147483648"},
   {"a text", ENTRY_WRITER, "'12+34'>", "'12+34'"},
   {"an empty text between its quotes", ENTRY_WRITER, "''>", "''"},
+  {"a text with a line break", ENTRY_WRITER, "'12\n34'>", "'12 34'"},
+  {"a text with an escape sequence", ENTRY_WRITER, "'12\x1B" "c34'>", "'12 c34'"},
+  {"a text with a control character of two bytes", ENTRY_WRITER, "'12\xC2\x85" "34\xC3\xA9'>", "'12 34\xC3\xA9'"},
+  {"a text of control characters alone", ENTRY_WRITER, "'\t\r\x7F'>", "'   '"},
   {"a vector", ENTRY_WRITER, "[105]>", "[1.0000000000000, 0.0000000000000, 5.0000000000000]"},
   {"a vector of one value", ENTRY_WRITER, "[0]>", "[0.0000000000000]"},
   {"a byte of the test's own", ENTRY_WRITER, "#>", "<1 bytes>"},
@@ -110,6 +129,7 @@ static const struct text_case text_cases[] = {
   {"no entries", ENTRIES_WRITER, ">8", ""},
   {"three rows, the last one without inputs and outputs", DATASET_WRITER, "1 2>3;4 5>9;>", FRAME_LINE "Dataset: # rows 3.\nRow #1: Input [1, 2] - Output [3]\nRow #2: Input [4, 5] - Output [9]\nRow #3: Input [] - Output []\n" FRAME_LINE},
   {"a row of texts and a vector", DATASET_WRITER, "'12' '30'>[10]", FRAME_LINE "Dataset: # rows 1.\nRow #1: Input ['12', '30'] - Output [[1.0000000000000, 0.0000000000000]]\n" FRAME_LINE},
+  {"a row stays on its line", DATASET_WRITER, "'1\n2' 3>'4\r'", FRAME_LINE "Dataset: # rows 1.\nRow #1: Input ['1 2', 3] - Output ['4 ']\n" FRAME_LINE},
   {"no rows", DATASET_WRITER, "", FRAME_LINE "Dataset: # rows 0.\n" FRAME_LINE},
 };
 
@@ -194,6 +214,81 @@ static size_t check_full_disks(const struct text_case *test) {
 }
 
 /**
+ * Check a text that is written in more than one step, with a line break in it.
+ *
+ * @param size_t length
+ *   The length of the text, at most LONG_TEXT_LENGTH.
+ * @param size_t place
+ *   The index of the line break.
+ * @param const char *name
+ *   What the text is, for the line of the check. The number behind it is the place.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_long_text(size_t length, size_t place, const char *name) {
+  static char text[LONG_TEXT_LENGTH + 1];
+  static char expected[LONG_TEXT_LENGTH + 3];
+  memset(text, 'x', length);
+  text[length] = '\0';
+  text[place] = '\n';
+
+  // The same letters between two quotes, with a space.
+  memset(expected, 'x', length + 2);
+  expected[0] = '\'';
+  expected[place + 1] = ' ';
+  expected[length + 1] = '\'';
+  expected[length + 2] = '\0';
+  struct data_row *row = data_row_create();
+  struct data_entries *inputs = data_row_get_inputs(row);
+  data_entries_add_text(inputs, text);
+  const struct data_entry *entry = data_entries_at(inputs, 0);
+  FILE *stream = unit_test_open_text("");
+  enum dataset_status status = data_entry_write_text(entry, stream);
+  unit_test_begin_numbered_case(name, place);
+  size_t failure_count = unit_test_report("data_entry_write_text()", "takes it", status == DATASET_OK);
+  failure_count += unit_test_stream_text("the text", stream, expected);
+  unit_test_end_case();
+  fclose(stream);
+  data_row_destroy(&row);
+  return failure_count;
+}
+
+/**
+ * Check a text of three pieces on disks that fill up at each place of it.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_long_text_on_full_disks(void) {
+  char text[THREE_PIECES_LENGTH + 1];
+  memset(text, 'x', THREE_PIECES_LENGTH);
+  text[THREE_PIECES_LENGTH] = '\0';
+  struct data_row *row = data_row_create();
+  struct data_entries *inputs = data_row_get_inputs(row);
+  data_entries_add_text(inputs, text);
+  const struct data_entry *entry = data_entries_at(inputs, 0);
+
+  // The two quotes are two bytes more.
+  size_t written_length = THREE_PIECES_LENGTH + 2;
+  size_t right_count = 0;
+  for (size_t room = 0; room <= written_length; room++) {
+    char buffer[DISK_BUFFER_SIZE] = "";
+    FILE *disk = unit_test_open_nearly_full_disk(buffer, sizeof(buffer), room);
+    if (disk == NULL) {
+      data_row_destroy(&row);
+      return unit_test_report("a text of three pieces", "gets a disk that fills up", false);
+    }
+    enum dataset_status status = data_entry_write_text(entry, disk);
+    enum dataset_status expected_status = (room < written_length) ? DATASET_WRITE_FAILED : DATASET_OK;
+    right_count += (status == expected_status);
+    (void)fclose(disk); // It fails, as every disk here does.
+  }
+  data_row_destroy(&row);
+  return unit_test_report("a text of three pieces", "tells each disk that has no room for all of it", right_count == written_length + 1);
+}
+
+/**
  * Check a vector in a language with a comma as its decimal sign.
  *
  * @param void *context
@@ -247,6 +342,17 @@ size_t run_text_unit_tests(void) {
     failure_count += check_text(&text_cases[i]);
     failure_count += check_full_disks(&text_cases[i]);
   }
+
+  // The opening quote is the first byte of the first piece, so its last one is two places before.
+  for (size_t place = PIECE_SIZE - 4; place <= PIECE_SIZE; place++) {
+    failure_count += check_long_text(LONG_TEXT_LENGTH, place, "a long text with a line break at place");
+  }
+
+  // The closing quote is the last byte of a piece, or the only one of the next piece.
+  for (size_t length = PIECE_SIZE - 3; length <= PIECE_SIZE; length++) {
+    failure_count += check_long_text(length, length - 1, "a text that ends with a line break at place");
+  }
+  failure_count += check_long_text_on_full_disks();
   failure_count += unit_test_in_language("es_ES.utf8", "0,5", check_spanish_text, NULL);
   failure_count += check_refused_texts();
   return failure_count;

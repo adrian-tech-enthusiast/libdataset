@@ -18,10 +18,18 @@
  * @brief One value: to read it, and to write it as text.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <matrixmath.h>
+#include <utf8.h>
 #include "objects.h"
+
+/**
+ * How many bytes of a text go to the stream at once. In a program with threads, each call for the
+ * stream waits for its lock, so a call for every byte would take about 20 times as long.
+ */
+#define PIECE_SIZE 1024
 
 /** {@inheritdoc} */
 const int* data_entry_int(const struct data_entry *entry) {
@@ -55,6 +63,40 @@ const void* data_entry_bytes(const struct data_entry *entry, size_t size) {
   return entry->address;
 }
 
+/**
+ * Write a text between single quotes, with one space for each control character: a line break would
+ * make two lines of a row, and an escape sequence would reach the terminal.
+ *
+ * @param const char *text
+ *   The text.
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return bool
+ *   true when the stream took all of it.
+ */
+static bool write_quoted_text(const char *text, FILE *stream) {
+  char piece[PIECE_SIZE];
+  piece[0] = '\'';
+  size_t length = 1;
+  const char *rest = text;
+  while (*rest != '\0') {
+    piece[length] = utf8_take_clean_byte(&rest);
+    length++;
+    if (length == PIECE_SIZE) {
+      if (fprintf(stream, "%.*s", (int)length, piece) < 0) {
+        return false;
+      }
+      length = 0;
+    }
+  }
+
+  // A full piece was written above, so the closing quote has room.
+  piece[length] = '\'';
+  length++;
+  return fprintf(stream, "%.*s", (int)length, piece) >= 0;
+}
+
 /** {@inheritdoc} */
 enum dataset_status data_entry_write_text(const struct data_entry *entry, FILE *stream) {
   if (entry == NULL || stream == NULL) {
@@ -64,14 +106,13 @@ enum dataset_status data_entry_write_text(const struct data_entry *entry, FILE *
     enum matrix_status vector_status = vector_write_text(&entry->vector, stream);
     return (vector_status == MATRIX_OK) ? DATASET_OK : DATASET_WRITE_FAILED;
   }
-  int length = 0;
+  bool is_written = false;
   if (entry->type == DATA_ENTRY_INT) {
-    length = fprintf(stream, "%d", entry->number);
+    is_written = (fprintf(stream, "%d", entry->number) >= 0);
   } else if (entry->type == DATA_ENTRY_TEXT) {
-    const char *text = entry->address;
-    length = fprintf(stream, "'%s'", text);
+    is_written = write_quoted_text(entry->address, stream);
   } else {
-    length = fprintf(stream, "<%zu bytes>", entry->size);
+    is_written = (fprintf(stream, "<%zu bytes>", entry->size) >= 0);
   }
-  return (length < 0) ? DATASET_WRITE_FAILED : DATASET_OK;
+  return is_written ? DATASET_OK : DATASET_WRITE_FAILED;
 }

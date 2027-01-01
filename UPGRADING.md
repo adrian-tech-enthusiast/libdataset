@@ -37,6 +37,7 @@ The compiler doesn't find these three:
 | `dataset_add_row(data, row)` | `dataset_add_row(data, &row)` |
 | `data_row_inputs(row)`, `data_row_outputs(row)` to fill them | `data_row_get_inputs(row)`, `data_row_get_outputs(row)` |
 | the same two to read them | `data_row_view_inputs(row)`, `data_row_view_outputs(row)` |
+| the same two to read one entry | `data_row_input_at(row, index)`, `data_row_output_at(row, index)`, since 5.1.0 |
 | a change of a row that a dataset has | build a new row: a row of a dataset never changes |
 
 A row of integers or of texts takes one call, `dataset_add_ints()` or `dataset_add_texts()`:

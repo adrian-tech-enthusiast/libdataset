@@ -27,7 +27,8 @@ steps that turn numbers into texts, texts into tokens, and tokens into one-hot v
 - **Clear failures:** every call that can fail gives a status, and `dataset_status_text()` has a
   sentence for each. A wrong character in a text has a status of its own.
 - **Little memory to ask for:** a row takes one block of memory, however many values it has.
-- **Writing:** `dataset_write_text()` shows every row on a stream of yours. The library never prints
+- **Writing:** `dataset_write_text()` shows every row on a stream of yours, each on its own line: a
+  control character of a text, such as a line break, is shown as a space. The library never prints
   anything by itself.
 
 ## Requirements
@@ -36,17 +37,17 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.1) or later | gives the memory, and lets your program replace where it comes from |
 | [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [5.1.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v5.1.0) or later | gives the vectors |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.3.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.3.0) or later | writes numbers as texts |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.0) or later | writes numbers as texts |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libdataset doesn't need them:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.1.0) or later | has the loops over arrays of numbers |
-| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.1) or later | is used by libstr |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | has the loops over arrays of numbers |
+| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.1.0](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.1.0) or later | gives a text without its control characters; libstr uses it too |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
 [libprng](https://github.com/adrian-tech-enthusiast/libprng), and `.github/build.sh` fetches them.
@@ -55,12 +56,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). These commands
-install version 5.0.0:
+install version 5.1.0:
 
 1. Download the library and its four headers:
 
    ```bash
-   VERSION=v5.0.0
+   VERSION=v5.1.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libdataset/releases/download/$VERSION/libdataset.so.5 -o /usr/local/lib/libdataset.so.5
    sudo ln -sf libdataset.so.5 /usr/local/lib/libdataset.so
    for header in dataset dataset_encoders dataset_status_codes dataset_windows; do
@@ -126,8 +127,7 @@ int main(void) {
   if (status == DATASET_OK) {
     // The output of the first row starts with a 4.
     const struct data_row *row = dataset_row_at(vectors, 0);
-    const struct data_entries *outputs = data_row_view_outputs(row);
-    const struct data_entry *entry = data_entries_at(outputs, 0);
+    const struct data_entry *entry = data_row_output_at(row, 0);
     const struct vector *digit = data_entry_vector(entry);
     printf("Its place 4 holds %.1f, and its place 5 %.1f.\n", digit->items[4], digit->items[5]);
   } else {
@@ -217,8 +217,7 @@ int main(void) {
   if (status == DATASET_OK) {
     status = dataset_write_text(pictures, stdout);
     const struct data_row *first_row = dataset_row_at(pictures, 0);
-    const struct data_entries *first_inputs = data_row_view_inputs(first_row);
-    const struct data_entry *entry = data_entries_at(first_inputs, 1);
+    const struct data_entry *entry = data_row_input_at(first_row, 1);
     const struct source *found = data_entry_bytes(entry, sizeof(*found));
     printf("The picture is on page %d, line %d.\n", found->page, found->line);
   }
@@ -428,6 +427,7 @@ its rows and their entries:
 | `data_row_create()`, `data_row_destroy()` | make a row to fill, and destroy it when no dataset took it |
 | `data_row_get_inputs()`, `data_row_get_outputs()` | give the two collections of a row to fill them |
 | `data_row_view_inputs()`, `data_row_view_outputs()` | give the two collections of a row to read them |
+| `data_row_input_at()`, `data_row_output_at()` | give one input or one output of a row |
 | `data_entries_add_int()`, `data_entries_add_text()`, `data_entries_add_vector()`, `data_entries_add_bytes()` | add a copy of a value to a collection |
 | `data_entries_count()`, `data_entries_at()` | tell how many entries a collection has, and give one of them |
 | `data_entry_int()`, `data_entry_text()`, `data_entry_vector()`, `data_entry_bytes()` | give the value of an entry, or NULL when it has another type |
