@@ -55,7 +55,7 @@ struct status_case {
  */
 static const struct status_case status_cases[] = {
   {"the sentence for DATASET_OK", DATASET_OK, "It worked."},
-  {"the sentence for DATASET_BAD_ARGUMENT", DATASET_BAD_ARGUMENT, "The call is wrong: something is missing, there is no such row, an entry has another type, a value already stands in the collection that gets it, or an alphabet has a character twice."},
+  {"the sentence for DATASET_BAD_ARGUMENT", DATASET_BAD_ARGUMENT, "The call is wrong: something is missing, there is no such row or window, an entry has another type, a value already stands in the collection that gets it, or an alphabet has a character twice."},
   {"the sentence for DATASET_NO_MEMORY", DATASET_NO_MEMORY, "There is not enough memory."},
   {"the sentence for DATASET_NOT_FINITE", DATASET_NOT_FINITE, "A score is infinite or NaN."},
   {"the sentence for DATASET_NOT_IN_ALPHABET", DATASET_NOT_IN_ALPHABET, "A character isn't in the alphabet, or a token isn't below the number of classes."},
