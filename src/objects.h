@@ -216,19 +216,11 @@ struct built_row {
 struct dataset {
 
   /**
-   * The addresses of the rows, of the type struct data_row *. After a row is removed, the list has
-   * more places than there are rows, and the next rows take them.
+   * The addresses of the rows, of the type struct data_row *.
    *
    * @var struct allocator_list rows.
    */
   struct allocator_list rows;
-
-  /**
-   * The number of rows.
-   *
-   * @var size_t row_count.
-   */
-  size_t row_count;
 
   /**
    * The number of classes that the integers stand for; 0 when nobody said one.

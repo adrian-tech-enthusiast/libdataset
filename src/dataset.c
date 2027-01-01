@@ -21,7 +21,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <string.h>
 #include <allocator.h>
 #include "objects.h"
 
@@ -37,7 +36,6 @@ struct dataset* dataset_create(void) {
     return NULL;
   }
   allocator_list_start(&data->rows, sizeof(struct data_row *));
-  data->row_count = 0;
   data->class_count = 0;
   data_internal_start_row(&data->draft);
   return data;
@@ -49,7 +47,7 @@ void dataset_destroy(struct dataset **data) {
     return;
   }
   struct data_row **rows = (*data)->rows.items;
-  for (size_t i = 0; i < (*data)->row_count; i++) {
+  for (size_t i = 0; i < (*data)->rows.count; i++) {
     allocator_free(rows[i]);
   }
   allocator_list_free(&(*data)->rows);
@@ -71,13 +69,13 @@ void dataset_destroy(struct dataset **data) {
  *   After a refusal the dataset is as it was.
  */
 static enum dataset_status add_packed(struct dataset *data, const struct data_row *row) {
-  if (data->row_count == data->rows.count && allocator_list_add(&data->rows) == NULL) {
+  struct data_row **place = allocator_list_add(&data->rows);
+  if (place == NULL) {
     return DATASET_NO_MEMORY;
   }
-  struct data_row **rows = data->rows.items;
-  enum dataset_status status = data_internal_pack_row(row, &rows[data->row_count]);
-  if (status == DATASET_OK) {
-    data->row_count++;
+  enum dataset_status status = data_internal_pack_row(row, place);
+  if (status != DATASET_OK) {
+    allocator_list_remove(&data->rows, data->rows.count - 1);
   }
   return status;
 }
@@ -175,24 +173,23 @@ enum dataset_status dataset_add_row(struct dataset *data, struct data_row **row)
 
 /** {@inheritdoc} */
 enum dataset_status dataset_remove_row(struct dataset *data, size_t index) {
-  if (data == NULL || index >= data->row_count) {
+  if (data == NULL || index >= data->rows.count) {
     return DATASET_BAD_ARGUMENT;
   }
   struct data_row **rows = data->rows.items;
   allocator_free(rows[index]);
-  data->row_count--;
-  memmove(&rows[index], &rows[index + 1], (data->row_count - index) * sizeof(rows[0]));
+  allocator_list_remove(&data->rows, index);
   return DATASET_OK;
 }
 
 /** {@inheritdoc} */
 size_t dataset_count_rows(const struct dataset *data) {
-  return (data == NULL) ? 0 : data->row_count;
+  return (data == NULL) ? 0 : data->rows.count;
 }
 
 /** {@inheritdoc} */
 const struct data_row* dataset_row_at(const struct dataset *data, size_t index) {
-  if (data == NULL || index >= data->row_count) {
+  if (data == NULL || index >= data->rows.count) {
     return NULL;
   }
   struct data_row *const *rows = data->rows.items;
@@ -234,12 +231,12 @@ enum dataset_status dataset_write_text(const struct dataset *data, FILE *stream)
   if (data == NULL || stream == NULL) {
     return DATASET_BAD_ARGUMENT;
   }
-  if (fprintf(stream, FRAME_LINE "Dataset: # rows %zu.\n", data->row_count) < 0) {
+  if (fprintf(stream, FRAME_LINE "Dataset: # rows %zu.\n", data->rows.count) < 0) {
     return DATASET_WRITE_FAILED;
   }
   struct data_row *const *rows = data->rows.items;
   enum dataset_status status = DATASET_OK;
-  for (size_t i = 0; i < data->row_count && status == DATASET_OK; i++) {
+  for (size_t i = 0; i < data->rows.count && status == DATASET_OK; i++) {
     status = write_row(rows[i], i + 1, stream);
   }
   if (status == DATASET_OK && fprintf(stream, FRAME_LINE) < 0) {

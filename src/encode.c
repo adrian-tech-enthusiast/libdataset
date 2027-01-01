@@ -84,7 +84,7 @@ static enum dataset_status encode_entries(const struct encoder *encoder, const s
 static enum dataset_status encode_rows(const struct encoder *encoder, const struct dataset *raw, struct dataset *encoded) {
   struct data_row *const *raw_rows = raw->rows.items;
   struct data_row *draft = &encoded->draft.row;
-  for (size_t i = 0; i < raw->row_count; i++) {
+  for (size_t i = 0; i < raw->rows.count; i++) {
     enum dataset_status status = encode_entries(encoder, &raw_rows[i]->inputs, &draft->inputs);
     if (status == DATASET_OK) {
       status = encode_entries(encoder, &raw_rows[i]->outputs, &draft->outputs);
