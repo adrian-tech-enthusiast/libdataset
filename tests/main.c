@@ -28,6 +28,7 @@
 #include "entries_unit_tests.h"
 #include "entry_unit_tests.h"
 #include "status_unit_tests.h"
+#include "text_matrix_unit_tests.h"
 #include "text_unit_tests.h"
 
 /**
@@ -44,6 +45,7 @@ int main(void) {
     {"texts for a person", run_text_unit_tests, NULL},
     {"the three steps", run_encoders_unit_tests, NULL},
     {"a program's own step", run_encode_unit_tests, NULL},
+    {"a text as a matrix, and back", run_text_matrix_unit_tests, NULL},
     {"the sentences for the statuses", run_status_unit_tests, NULL},
     {"missing memory", run_allocation_unit_tests, NULL},
   };

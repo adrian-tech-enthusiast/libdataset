@@ -20,6 +20,8 @@ steps that turn numbers into texts, texts into tokens, and tokens into one-hot v
 - **Three steps, and your own:** `dataset_numbers_to_texts()`, `dataset_texts_to_tokens()` and
   `dataset_tokens_to_vectors()` each make a new dataset, and `dataset_encode()` does it with your
   function.
+- **One text as a matrix:** `dataset_encode_text()` makes the matrix that a model for sequences
+  takes, and `dataset_decode_text()` makes a text of its scores.
 - **Clear failures:** every call that can fail gives a status, and `dataset_status_text()` has a
   sentence for each. A wrong character in a text has a status of its own.
 - **Little memory to ask for:** a row takes one block of memory, however many values it has.
@@ -307,12 +309,65 @@ Row #1: Input [3, 2] - Output [1, 4]
 -----------------------------------------------
 ```
 
+### One text as a matrix, and back
+
+A model for sequences takes one text at a time, as a matrix with a row for each character:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <allocator.h>
+#include <dataset_encoders.h>
+
+int main(void) {
+  // A row for each character of "cab", with 1 at its place in the alphabet.
+  struct matrix *vectors = NULL;
+  char *text = NULL;
+  enum dataset_status status = dataset_encode_text("cab", "abc", &vectors);
+  if (status == DATASET_OK) {
+    enum matrix_status matrix_status = matrix_write_text(vectors, stdout);
+    status = (matrix_status == MATRIX_OK) ? DATASET_OK : DATASET_WRITE_FAILED;
+  }
+
+  // A model gives scores of the same form. Here the matrix itself goes back.
+  if (status == DATASET_OK) {
+    status = dataset_decode_text(vectors, "abc", &text);
+  }
+  if (status == DATASET_OK) {
+    printf("\n%s\n", text);
+  } else {
+    const char *reason = dataset_status_text(status);
+    fprintf(stderr, "%s\n", reason);
+  }
+  allocator_free(text);
+  matrix_destroy(&vectors);
+  return (status == DATASET_OK) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+```
+
+It prints:
+
+```text
+[
+ [ 0.0000000000000  0.0000000000000  1.0000000000000 ]
+ [ 1.0000000000000  0.0000000000000  0.0000000000000 ]
+ [ 0.0000000000000  1.0000000000000  0.0000000000000 ]
+]
+cab
+```
+
+- **`dataset_decode_text()` takes scores too:** each row gives the character with the largest value.
+  Of several equal values, the first one counts.
+- **The text is yours,** for `allocator_free()`, and the matrix is for `matrix_destroy()`.
+
 ### Compiling
 
-Save an example as `my_program.c`, and link it with the library:
+Save an example as `my_program.c`, and link it with the library. The last example also calls
+libmatrixmath and liballocator itself, so it names them too:
 
 ```bash
-gcc -o my_program my_program.c -ldataset
+gcc -o my_program my_program.c -ldataset -lmatrixmath -lallocator
 ```
 
 ## API
@@ -341,6 +396,7 @@ its rows and their entries:
 | `dataset_numbers_to_texts()`, `dataset_texts_to_tokens()`, `dataset_tokens_to_vectors()` | make a new dataset with the values encoded |
 | `dataset_set_class_count()`, `dataset_count_classes()` | say and tell how many classes the tokens stand for |
 | `dataset_encode()` | makes a new dataset with a function of yours |
+| `dataset_encode_text()`, `dataset_decode_text()` | make a matrix of one text, and a text of a matrix |
 
 [`include/dataset_status_codes.h`](include/dataset_status_codes.h) has the statuses, and
 `dataset_status_text()` gives the sentence for each.
@@ -360,6 +416,7 @@ the four types.
 | `alphabet.c` | the token of each character |
 | `encode.c` | the way from one dataset to a new one: every entry goes through one function |
 | `encoders.c` | the library's own three functions for this way |
+| `text_matrix.c` | one text as a matrix, and back |
 
 **A row has two forms.** While it is built, its entries and their values stand in lists that grow.
 When a dataset takes it, the row is packed into one block of memory: the row, its entries, and all
