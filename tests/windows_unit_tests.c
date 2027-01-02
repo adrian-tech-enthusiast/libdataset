@@ -182,6 +182,24 @@ static size_t check_random_pairs(void) {
 }
 
 /**
+ * Count the windows into the place of a size that the count needs.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_shared_places(void) {
+  struct dataset_windows windows = {.item_count = 10, .window_length = 4};
+  enum dataset_status status = dataset_count_windows(&windows, &windows.item_count);
+  bool is_right = (status == DATASET_OK && windows.item_count == 3 && windows.window_length == 4);
+  size_t failure_count = unit_test_report("dataset_count_windows()", "writes into the place of the item count", is_right);
+
+  windows = (struct dataset_windows){.item_count = 10, .window_length = 4};
+  status = dataset_count_windows(&windows, &windows.window_length);
+  is_right = (status == DATASET_OK && windows.item_count == 10 && windows.window_length == 3);
+  return failure_count + unit_test_report("dataset_count_windows()", "writes into the place of the window length", is_right);
+}
+
+/**
  * Check the calls that are refused.
  *
  * @return size_t
@@ -212,6 +230,7 @@ size_t run_windows_unit_tests(void) {
     failure_count += check_case(&cases[i]);
   }
   failure_count += check_random_pairs();
+  failure_count += check_shared_places();
   failure_count += check_refusals();
   return failure_count;
 }

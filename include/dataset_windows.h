@@ -78,7 +78,8 @@ struct dataset_window {
  * @param const struct dataset_windows *windows
  *   How the series is cut.
  * @param size_t *count_out
- *   Receives the number of windows, which is 0 for a series without items, and after a refusal.
+ *   Receives the number of windows, which is 0 for a series without items, and after a refusal. It
+ *   may be one of the two sizes, because it is written last.
  *
  * @return enum dataset_status
  *   DATASET_OK, or DATASET_BAD_ARGUMENT for a NULL and for a window length of 0.
