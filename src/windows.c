@@ -28,10 +28,12 @@ enum dataset_status dataset_count_windows(const struct dataset_windows *windows,
   if (count_out == NULL) {
     return DATASET_BAD_ARGUMENT;
   }
-  *count_out = 0;
   if (windows == NULL || windows->window_length == 0) {
+    *count_out = 0;
     return DATASET_BAD_ARGUMENT;
   }
+
+  // The place may be one of the two sizes, so nothing is written before they are read.
   *count_out = num_divide_up(windows->item_count, windows->window_length);
   return DATASET_OK;
 }

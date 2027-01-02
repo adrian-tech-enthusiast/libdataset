@@ -38,8 +38,8 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 | Library | Version | What it does here |
 |---|---|---|
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.2](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.2) or later | gives the memory, and lets your program replace where it comes from |
-| [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [5.1.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v5.1.0) or later | gives the vectors |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.1) or later | writes numbers as texts |
+| [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [5.1.2](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v5.1.2) or later | gives the vectors |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.7.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.7.0) or later | writes numbers as texts |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libdataset doesn't need them:
@@ -47,7 +47,7 @@ that uses libdataset doesn't need them:
 | Library | Version | What it does here |
 |---|---|---|
 | [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | has the loops over arrays of numbers |
-| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.1.0](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.1.0) or later | gives a text without its control characters; libstr uses it too |
+| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.1.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.1.1) or later | gives a text without its control characters; libstr uses it too |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
 [libprng](https://github.com/adrian-tech-enthusiast/libprng), and `.github/build.sh` fetches them.
@@ -56,12 +56,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). These commands
-install version 5.1.1:
+install version 5.1.2:
 
 1. Download the library and its four headers:
 
    ```bash
-   VERSION=v5.1.1
+   VERSION=v5.1.2
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libdataset/releases/download/$VERSION/libdataset.so.5 -o /usr/local/lib/libdataset.so.5
    sudo ln -sf libdataset.so.5 /usr/local/lib/libdataset.so
    for header in dataset dataset_encoders dataset_status_codes dataset_windows; do
@@ -132,7 +132,7 @@ int main(void) {
     printf("Its place 4 holds %.1f, and its place 5 %.1f.\n", digit->items[4], digit->items[5]);
   } else {
     const char *reason = dataset_status_text(status);
-    fprintf(stderr, "%s\n", reason);
+    fprintf(stderr, "Error: %s\n", reason);
   }
 
   // Each dataset is the program's to destroy; NULL is allowed.
@@ -221,6 +221,10 @@ int main(void) {
     const struct source *found = data_entry_bytes(entry, sizeof(*found));
     printf("The picture is on page %d, line %d.\n", found->page, found->line);
   }
+  if (status != DATASET_OK) {
+    const char *reason = dataset_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
+  }
   dataset_destroy(&pictures);
   return (status == DATASET_OK) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
@@ -293,7 +297,7 @@ int main(void) {
   }
   if (status != DATASET_OK) {
     const char *reason = dataset_status_text(status);
-    fprintf(stderr, "%s\n", reason);
+    fprintf(stderr, "Error: %s\n", reason);
   }
   dataset_destroy(&parts);
   dataset_destroy(&numbers);
@@ -339,7 +343,7 @@ int main(void) {
     printf("\n%s\n", text);
   } else {
     const char *reason = dataset_status_text(status);
-    fprintf(stderr, "%s\n", reason);
+    fprintf(stderr, "Error: %s\n", reason);
   }
   allocator_free(text);
   matrix_destroy(&vectors);
@@ -387,7 +391,13 @@ int main(void) {
   for (size_t i = 0; i < count && status == DATASET_OK; i++) {
     struct dataset_window window;
     status = dataset_find_window(&windows, i, &window);
-    printf("Window %zu starts at the item %zu, and has %zu items.\n", i, window.start, window.count);
+    if (status == DATASET_OK) {
+      printf("Window %zu starts at the item %zu, and has %zu items.\n", i, window.start, window.count);
+    }
+  }
+  if (status != DATASET_OK) {
+    const char *reason = dataset_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
   }
   return (status == DATASET_OK) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
