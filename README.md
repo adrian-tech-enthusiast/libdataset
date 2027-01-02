@@ -37,9 +37,9 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.1) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.2](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.2) or later | gives the memory, and lets your program replace where it comes from |
 | [libmatrixmath](https://github.com/adrian-tech-enthusiast/libmatrixmath#installation) | [5.1.0](https://github.com/adrian-tech-enthusiast/libmatrixmath/releases/tag/v5.1.0) or later | gives the vectors |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.0) or later | writes numbers as texts |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.1) or later | writes numbers as texts |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libdataset doesn't need them:
@@ -56,12 +56,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libdataset/releases). These commands
-install version 5.1.0:
+install version 5.1.1:
 
 1. Download the library and its four headers:
 
    ```bash
-   VERSION=v5.1.0
+   VERSION=v5.1.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libdataset/releases/download/$VERSION/libdataset.so.5 -o /usr/local/lib/libdataset.so.5
    sudo ln -sf libdataset.so.5 /usr/local/lib/libdataset.so
    for header in dataset dataset_encoders dataset_status_codes dataset_windows; do
@@ -361,6 +361,12 @@ cab
 - **`dataset_decode_text()` takes scores too:** each row gives the character with the largest value.
   Of several equal values, the first one counts.
 - **The text is yours,** for `allocator_free()`, and the matrix is for `matrix_destroy()`.
+
+[`examples/read_numbers.c`](https://github.com/adrian-tech-enthusiast/liblstm/blob/v3.0.0/examples/read_numbers.c)
+of [liblstm](https://github.com/adrian-tech-enthusiast/liblstm) goes the whole way. A dataset holds
+numbers in words, such as `two hundred forty-two...`, with their digits. Each text becomes a matrix,
+a small model learns from them, and its answer for a number that it has never seen becomes a text
+again: `242`.
 
 ### A series in windows
 
