@@ -132,7 +132,7 @@ int main(void) {
     printf("Its place 4 holds %.1f, and its place 5 %.1f.\n", digit->items[4], digit->items[5]);
   } else {
     const char *reason = dataset_status_text(status);
-    fprintf(stderr, "%s\n", reason);
+    fprintf(stderr, "Error: %s\n", reason);
   }
 
   // Each dataset is the program's to destroy; NULL is allowed.
@@ -221,6 +221,10 @@ int main(void) {
     const struct source *found = data_entry_bytes(entry, sizeof(*found));
     printf("The picture is on page %d, line %d.\n", found->page, found->line);
   }
+  if (status != DATASET_OK) {
+    const char *reason = dataset_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
+  }
   dataset_destroy(&pictures);
   return (status == DATASET_OK) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
@@ -293,7 +297,7 @@ int main(void) {
   }
   if (status != DATASET_OK) {
     const char *reason = dataset_status_text(status);
-    fprintf(stderr, "%s\n", reason);
+    fprintf(stderr, "Error: %s\n", reason);
   }
   dataset_destroy(&parts);
   dataset_destroy(&numbers);
@@ -339,7 +343,7 @@ int main(void) {
     printf("\n%s\n", text);
   } else {
     const char *reason = dataset_status_text(status);
-    fprintf(stderr, "%s\n", reason);
+    fprintf(stderr, "Error: %s\n", reason);
   }
   allocator_free(text);
   matrix_destroy(&vectors);
@@ -387,7 +391,13 @@ int main(void) {
   for (size_t i = 0; i < count && status == DATASET_OK; i++) {
     struct dataset_window window;
     status = dataset_find_window(&windows, i, &window);
-    printf("Window %zu starts at the item %zu, and has %zu items.\n", i, window.start, window.count);
+    if (status == DATASET_OK) {
+      printf("Window %zu starts at the item %zu, and has %zu items.\n", i, window.start, window.count);
+    }
+  }
+  if (status != DATASET_OK) {
+    const char *reason = dataset_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
   }
   return (status == DATASET_OK) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
